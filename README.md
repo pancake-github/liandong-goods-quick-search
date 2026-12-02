@@ -10,6 +10,7 @@
 
 | | 货源商快查 | 商品快查 |
 | --- | --- | --- |
+| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) |
 | 适合场景 | 按昵称快速查找并定位已关联商家 | 按商家或商品名称搜索，查看商品表信息 |
 | 使用界面 | 直接在关联名单页展开浮动面板 | 在独立工作台中搜索和筛选 |
 | 定位目标 | 官方货源商名单中的商家行 | 官方名单中的商家行，或该商家商品表中的商品行 |
@@ -17,6 +18,8 @@
 | 安装文件夹 | [`supplier-extension/`](supplier-extension/) | [`extension/`](extension/) |
 
 两个扩展可以同时安装，也可以根据需要只安装其中一个。它们各有入口和独立数据，不需要把两个文件夹合并。
+
+版本徽章自动读取各扩展的 `manifest.json`；图片缓存可能导致更新后短暂延迟。点击徽章可直接查看版本文件。
 
 ## 功能
 
