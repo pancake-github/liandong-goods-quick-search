@@ -6,6 +6,7 @@ const MAX_HTML = 1024 * 1024; // 限制单条内容大小，避免无意粘贴�
 const MAX_BACKUP = 20 * 1024 * 1024; // 限制单次导入文件大小，避免浏览器失去响应。
 const colors = new Set(["yellow", "cream", "pink", "green", "blue"]); // 背景只接受界面提供的颜色。
 const textColors = new Set(["#26332c", "#ba3d37", "#2b678d", "#247856", "#8a58a0"]); // 文本颜色只接受安全预设。
+const fontSizes = new Set(["12px", "14px", "16px", "18px", "24px", "32px"]); // 文字大小只接受界面提供的安全预设。
 let connection; // 同一个页面重复访问时复用数据库连接。
 
 function database() {
@@ -46,10 +47,17 @@ function cleanContent(html) {
     if (allowed.has(node.tagName)) { // 只创建已允许的标签，并忽略全部事件和链接属性。
       const tag = node.tagName === "STRONG" ? "b" : node.tagName.toLowerCase(); // 把加粗统一成 b 标签。
       target = document.createElement(tag); // 所有节点均新建，不继承源节点属性。
-      if (tag === "span") { // 文字颜色仅允许限定的十六进制色值。
-        const match = (node.getAttribute("style") || "").trim().match(/^color\s*:\s*(#[0-9a-f]{6})\s*;?$/iu); // 其他样式和 CSS 函数均不接受。
-        const value = match?.[1].toLowerCase(); // 色值统一为小写以便比较。
-        if (value && textColors.has(value)) target.setAttribute("style", `color:${value}`); // 只保存确定的安全颜色。
+      if (tag === "span") { // 文字颜色和字号仅允许有限的明确预设。
+        let color = "", size = ""; // 分别保留已经通过校验的颜色与字号。
+        for (const declaration of (node.getAttribute("style") || "").split(";")) { // 独立检查每一条声明，不复制其他样式。
+          const match = declaration.trim().match(/^(color|font-size)\s*:\s*(#[0-9a-f]{6}|\d+px)$/iu); // 只允许简单十六进制色值和像素，不接受函数、链接或附加声明。
+          if (!match) continue; // 无法识别或含不安全内容的声明直接丢弃。
+          const name = match[1].toLowerCase(), value = match[2].toLowerCase(); // 统一大小写后检查白名单。
+          if (name === "color" && textColors.has(value)) color = value; // 不允许任意颜色或样式。
+          if (name === "font-size" && fontSizes.has(value)) size = value; // 不允许任意字号或单位。
+        }
+        const safe = [color && `color:${color}`, size && `font-size:${size}`].filter(Boolean).join(";"); // 从已验证字段重新生成样式，不保留原始文本。
+        if (safe) target.setAttribute("style", safe); // 两种格式可单独或一起保存。
       }
       parent.append(target); // 将新建的安全节点附到安全容器。
     }

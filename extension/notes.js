@@ -5,6 +5,7 @@ const byId = id => document.getElementById(id); // 只读取静态页面定义�
 const list = byId("notes-list"), title = byId("note-title"), body = byId("note-body"); // 复用编辑节点，保留输入和选区。
 const palette = ["#26332c", "#ba3d37", "#2b678d", "#247856", "#8a58a0"]; // 所选文字只使用固定的安全色板。
 const backgrounds = ["yellow", "cream", "pink", "green", "blue"]; // 每张便签的背景色来自固定选项。
+const fontSizes = ["12px", "14px", "16px", "18px", "24px", "32px"]; // 编辑命令的数字与允许保存的像素字号一一对应。
 const colorsByRgb = new Map(palette.map(value => [value, `rgb(${parseInt(value.slice(1,3),16)}, ${parseInt(value.slice(3,5),16)}, ${parseInt(value.slice(5,7),16)})`])); // 将浏览器返回的 rgb 颜色映射为稳定十六进制。
 let notes = [], current = null, dirty = false, busy = false, savedRange = null; // 当前对象保留其版本，以免覆盖其他窗口的编辑。
 
@@ -33,7 +34,9 @@ function sanitized(html) { // 只重建有限的文字标签，不能引入链�
       else if (["DIV", "P"].includes(tag)) element = document.createElement(tag.toLowerCase()); // 保留自然段和换行。
       else if (["SPAN", "FONT"].includes(tag)) { // 浏览器加颜色可能生成 span 或 font。
         const color = safeColor(item.style?.color || item.getAttribute("color")); // 从样式或旧式 color 属性提取安全颜色。
-        if (color) { element = document.createElement("span"); element.setAttribute("style", `color:${color}`); } // 输出稳定十六进制，便于存储层再次验证。
+        const legacySize = Number(item.getAttribute("size")); // Chromium 的原生字号命令使用 font size 属性。
+        const size = fontSizes.includes(item.style?.fontSize) ? item.style.fontSize : Number.isInteger(legacySize) && legacySize >= 1 && legacySize <= fontSizes.length ? fontSizes[legacySize - 1] : ""; // 白名单外的字号不保留。
+        if (color || size) { element = document.createElement("span"); element.setAttribute("style", [color && `color:${color}`, size && `font-size:${size}`].filter(Boolean).join(";")); } // 同时保留颜色和字号，供存储层重新验证。
       }
       if (element) { into.append(element); copy(item, element); } else copy(item, into); // 不认识的标签仅保留可见文字。
     }
@@ -63,7 +66,7 @@ function matches(text, query) { // 支持连续匹配和按顺序隔字匹配。
 function noteText(note) { return typeof note.contentText === "string" ? note.contentText : plainText(sanitized(note.contentHtml)); } // 兼容历史备份缺少纯文本字段。
 function setBusy(value) { // 写入期间避免切换或重复提交。
   busy = value; // 供列表及新建入口复核。
-  for (const id of ["save-note", "delete-note", "new-note", "empty-new", "export-notes", "import-notes", "bold", "text-color", "note-color", "note-title"]) byId(id).disabled = value; // 完成后统一恢复。
+  for (const id of ["save-note", "delete-note", "new-note", "empty-new", "export-notes", "import-notes", "bold", "text-size", "text-color", "note-color", "note-title"]) byId(id).disabled = value; // 完成后统一恢复。
   body.contentEditable = value ? "false" : "true"; // 防止保存期间输入被异步回执覆盖。
 }
 function changed() { if (!current || busy) return; dirty = true; byId("save-state").textContent = "尚未保存"; } // 只在编辑内容发生变化时标记。
@@ -148,6 +151,7 @@ body.addEventListener("drop", event => event.preventDefault()); // 拒绝拖入�
 document.addEventListener("selectionchange", selectionInside); // 在工具栏获取焦点前保存正文选区。
 byId("bold").addEventListener("mousedown", event => event.preventDefault()); // 鼠标点击加粗时不破坏所选文字。
 byId("bold").addEventListener("click", () => format("bold", null)); // 允许键盘和鼠标执行加粗。
+byId("text-size").addEventListener("change", event => { if (event.target.value) format("fontSize", event.target.value); event.target.value = ""; }); // 所选字号仅作用于正文选区，恢复提示以支持连续使用相同字号。
 byId("text-color").addEventListener("change", event => format("foreColor", event.target.value)); // 对已选文字应用预设颜色。
 byId("note-color").addEventListener("change", event => { body.dataset.color = event.target.value; changed(); }); // 背景色应用于整张便签。
 byId("save-note").addEventListener("click", () => void saveCurrent()); // 用户明确保存当前便签。

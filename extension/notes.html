@@ -29,11 +29,12 @@
           <label class="field-label" for="note-body">备注内容</label>
           <div class="toolbar" role="toolbar" aria-label="文字与便签样式">
             <button id="bold" class="tool-button" type="button" title="选中文字后加粗"><strong>B</strong> 加粗</button>
+            <label>字号<select id="text-size" aria-label="所选文字字号"><option value="">选择字号</option><option value="1">12 像素</option><option value="2">14 像素</option><option value="3">16 像素</option><option value="4">18 像素</option><option value="5">24 像素</option><option value="6">32 像素</option></select></label><!-- 字号仅作用于所选文字，选择后可以再次使用相同字号。 -->
             <label>文字颜色<select id="text-color" aria-label="所选文字颜色"><option value="#26332c">深色</option><option value="#ba3d37">红色</option><option value="#2b678d">蓝色</option><option value="#247856">绿色</option><option value="#8a58a0">紫色</option></select></label>
             <label>便签背景<select id="note-color" aria-label="便签背景颜色"><option value="yellow">暖黄</option><option value="cream">米白</option><option value="pink">浅粉</option><option value="green">浅绿</option><option value="blue">浅蓝</option></select></label>
           </div>
           <div id="note-body" class="note-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="备注内容" data-placeholder="在这里写下需要记住的信息……"></div><!-- 支持选中文字后进行安全格式设置。 -->
-          <p class="editor-hint">选中文字后可加粗或修改文字颜色；背景颜色应用于整张便签。</p>
+          <p class="editor-hint">选中文字后可加粗、调整字号或文字颜色；背景颜色应用于整张便签。</p>
           <div class="editor-actions"><button id="delete-note" type="button" class="danger">删除便签</button><div class="spacer"></div><span id="updated" class="updated"></span><button id="save-note" type="button" class="primary">保存便签</button></div>
         </div>
       </section>
