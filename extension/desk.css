@@ -1,0 +1,65 @@
+/* 使用系统中文字形，在无网络状态下也保持一致布局。 */
+:root { color-scheme: light; font: 14px/1.55 "DM Sans","Microsoft YaHei UI","PingFang SC",sans-serif; color:#26332c; background:#f3f5f1; }
+* { box-sizing:border-box; } /* 边框和内边距计入实际宽度。 */
+[hidden] { display:none !important; } /* 账号未经确认时隐藏整个工作区。 */
+body { margin:0; } /* 由主容器统一设置边距。 */
+main { max-width:1660px; margin:auto; padding:clamp(16px,2.6vw,42px); } /* 大屏留白，窄屏保留内容宽度。 */
+h1,h2,p { margin:0; } /* 标题和正文间距按区域控制。 */
+h1 { font-size:clamp(23px,2.4vw,34px); line-height:1.2; letter-spacing:-.04em; } /* 标明工具名称。 */
+h2 { font-size:17px; font-weight:650; } /* 目录及绑定区使用同层级标题。 */
+button,input,select { font:inherit; color:inherit; } /* 控件沿用中文字体。 */
+button,select,input { border:1px solid #c4cec4; border-radius:7px; background:#fff; } /* 将输入和按钮边界清楚区分。 */
+button { cursor:pointer; padding:7px 12px; white-space:nowrap; } /* 操作按钮保持稳定宽度。 */
+button:not(:disabled):hover { background:#e9f0e9; border-color:#8d9f8f; } /* 鼠标经过时突出可点击操作。 */
+button:disabled { cursor:default; opacity:.48; } /* 阻止和标识当前不可用操作。 */
+:focus-visible { outline:3px solid #25896c; outline-offset:2px; } /* 键盘操作时始终能找到焦点。 */
+.primary { color:#fff; background:#174e3e; border-color:#174e3e; font-weight:650; } /* 主要的启用、全量更新操作。 */
+.primary:not(:disabled):hover { color:#fff; background:#20634e; border-color:#20634e; } /* 主按钮悬停。 */
+.plain,.text { background:transparent; border-color:transparent; color:#42604c; } /* 降低可逆次要命令的视觉层级。 */
+.text { padding:3px 6px; font-size:13px; text-decoration:underline; text-underline-offset:3px; } /* 行内跳转与核对操作。 */
+.topbar,.commands,.resultshead,.pages,.pages>div { display:flex; align-items:center; gap:10px; } /* 工具栏与分页按内容对齐。 */
+.topbar,.pages { justify-content:space-between; flex-wrap:wrap; } /* 空间不足时自动换到下一行。 */
+.topbar { gap:16px; margin-bottom:22px; } /* 给主界面留下清楚的标题区域。 */
+.commands { flex-wrap:wrap; } /* 保证缩小窗口时每个动作依然可见。 */
+#account { color:#56655b; font-size:13px; margin-top:6px; } /* 标出正在查看的确切账号。 */
+#error { background:#fff2ed; color:#873c2c; border:1px solid #ebc9be; border-radius:8px; padding:10px 14px; margin:0 0 12px; } /* 错误信息靠近操作入口。 */
+#gate,.directory { background:#fff; border:1px solid #d5ded4; border-radius:14px; box-shadow:0 4px 16px #31453409; } /* 登录栅栏和目录分块。 */
+#gate { padding:clamp(24px,4vw,54px); } #gate p { color:#5e6c61; margin-top:6px; } /* 绑定前只展示当前所需操作。 */
+.overview { display:flex; align-items:baseline; gap:6px 14px; flex-wrap:wrap; color:#526456; padding:0 2px 12px; } /* 进度紧邻检索区。 */
+.overview strong { color:#304637; font-size:15px; } /* 区分目录完整度和页级进度。 */
+#omission-report { margin:-5px 2px 14px; color:#425b4a; font-size:13px; } /* 原因紧邻全局读数，默认收起。 */
+#omission-report summary { cursor:pointer; width:fit-content; text-decoration:underline; text-underline-offset:3px; } /* 键盘和鼠标都能展开原因。 */
+#omission-counts { display:flex; flex-wrap:wrap; gap:5px 22px; margin:8px 0 4px; } /* 不同宽度都能直接读到原因及对应件数。 */
+#omission-counts div { display:flex; gap:6px; align-items:baseline; } #omission-counts dd { margin:0; font-weight:650; font-variant-numeric:tabular-nums; } /* 原因及其件数始终在同一组。 */
+#omission-note { color:#596a5e; font-size:12px; } /* 补查方式和计数口径放在明细下方。 */
+.searchline,.filters,.resultshead,.pages,#last { padding-inline:clamp(12px,2vw,24px); } /* 各区域沿同一基线对齐。 */
+.searchline { display:flex; align-items:end; gap:9px; padding-top:18px; } /* 搜索目标紧邻输入框。 */
+label { display:flex; flex-direction:column; gap:3px; color:#4d6053; font-size:12px; font-weight:600; } /* 让每个筛选值有明确含义。 */
+input,select { height:39px; padding:6px 9px; font-size:14px; font-weight:400; color:#23382c; } /* 保持筛选与输入的点击面积。 */
+.query { flex:1; min-width:0; } .query input { width:100%; background:#fcfdfb; } /* 商品名可占用余下整个宽度。 */
+.filters { display:flex; align-items:end; gap:7px 13px; flex-wrap:wrap; padding-top:12px; padding-bottom:16px; } /* 宽屏并排，窄屏换行。 */
+.filters select { min-width:100px; height:34px; } /* 统一各下拉选项的高度。 */
+#reset { margin-left:auto; font-size:12px; } /* 恢复默认筛选为次要操作。 */
+#last { display:flex; gap:6px 10px; align-items:center; flex-wrap:wrap; background:#f3f7f0; border-block:1px solid #e0e7dc; padding-block:7px; font-size:13px; } /* 保留最近一条官方页操作的返回入口。 */
+#last-name { color:#38523d; overflow-wrap:anywhere; } /* 长商品名可自动折行。 */
+.resultshead { gap:12px; padding-block:11px; } #matches,#range,#page { color:#56685c; font-size:13px; } /* 同时显示命中数及分页。 */
+#merchant-legacy { color:#526655; font-size:12px; padding:0 clamp(12px,2vw,24px) 9px; } /* 旧名单缺少别名时才在结果表上方提示。 */
+.merchant-only .product-filter,.merchant-only th:not(:first-child) { display:none; } /* 商家名单只显示昵称列和商家级筛选。 */
+.merchant-only table { min-width:0; } .merchant-only th:first-child { width:100%; } /* 商家单列在小窗口也不需要横向滚动。 */
+#viewport { max-height:60vh; overflow:auto; overscroll-behavior-x:contain; overscroll-behavior-y:auto; scrollbar-gutter:stable; } /* 纵向滚到表格边缘后交给页面继续滚动，横向仍限制在表格内。 */
+table { width:100%; min-width:800px; border-spacing:0; table-layout:fixed; font-size:13px; } /* 五列在大屏完整展示，小屏保留横向滚动。 */
+th,td { text-align:left; vertical-align:middle; padding:10px 12px; overflow-wrap:anywhere; } /* 原始商家名和商品名不截断。 */
+th { position:sticky; top:0; z-index:1; background:#edf2ec; color:#435748; font-size:12px; font-weight:650; border-bottom:1px solid #cdd9cb; } /* 向下滚动时保留字段名。 */
+th:nth-child(1){width:19%} th:nth-child(2){width:32%} th:nth-child(3){width:11%} th:nth-child(4){width:14%} /* 商家别名与名单昵称同列，长商品名仍占最多空间。 */
+th:nth-child(5){width:24%} /* 对接状态同列显示原表中的加价比例和销售价。 */
+td { border-bottom:1px solid #e7ece5; } tbody tr:hover { background:#f6f9f4; } /* 阅读同一行时突出全部字段。 */
+.product { font-weight:620; } .meta { color:#617067; display:block; font-size:12px; margin-top:2px; } /* 名单页码、商家显示名和库存细节作为补充信息。 */
+.positive { color:#236442; } .negative { color:#785343; } .muted { color:#68756b; } /* 已知与未知状态用文字和颜色同时表达。 */
+.source-link { color:#285944; text-decoration:underline; text-underline-offset:3px; } /* 商家文字和原站入口具备清楚的链接外观。 */
+.source-link:hover { color:#103d30; } /* 商品与商家定位继续使用原有文字入口。 */
+.locate-shop { color:#285944; background:transparent; border:0; text-decoration:underline; text-underline-offset:3px; font:inherit; padding:0; white-space:normal; text-align:left; } /* 点击商家名称或定位按钮，核对官方名单中的具体行。 */
+.merchant-name .locate-shop { font-weight:650; } /* 名单内直接点击昵称定位，保留与其他昵称相同的字号和左边界。 */
+tr.picked td { background:#edf6e6; } tr.picked td:first-child { box-shadow:inset 3px 0 #548446; } /* 返回后标出上次操作附近的位置。 */
+#empty { color:#56675a; padding:24px; text-align:center; } /* 只有确实没有可见结果时才出现。 */
+.pages { min-height:54px; gap:8px; padding-block:9px; } .pages button { font-size:12px; padding:5px 9px; } /* 结果较多时可沿原顺序翻页。 */
+@media(max-width:650px){ main{padding:12px} .topbar{margin-bottom:16px} .filters{gap:6px 8px} #reset{margin-left:0} .commands{gap:4px} #viewport{max-height:55vh} } /* 小窗口继续提供独立表格滚动。 */

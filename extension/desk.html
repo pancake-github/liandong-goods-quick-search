@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><!-- 使用中文编码展示原始商品名。 -->
+  <meta name="viewport" content="width=device-width,initial-scale=1"><!-- 窄窗口内保持控件可操作。 -->
+  <title>链动商品快查</title><!-- 标签标题，便于从官方商品页返回。 -->
+  <link rel="stylesheet" href="desk.css"><!-- 仅加载扩展内的本地样式。 -->
+  <script type="module" src="desk.js"></script><!-- 页面就绪后连接独立的目录控制器。 -->
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <div><h1>链动商品快查</h1><div id="account" hidden></div></div><!-- 通过账号验证后才显示账户。 -->
+      <div class="commands" aria-label="目录操作">
+        <button id="returnToSource" disabled>返回商家页</button><!-- 切回启动此工作台的商家标签页并保留检索位置。 -->
+        <button id="enable" class="primary" disabled>启用并绑定</button><!-- 进入绑定当前账号的流程。 -->
+        <button id="start" class="primary" hidden>全量更新</button><!-- 发起完整读取。 -->
+        <button id="resume" hidden>继续读取</button><!-- 从上一次进度继续。 -->
+        <button id="stop" hidden>停止读取</button><!-- 保留已有可用数据。 -->
+        <button id="disable" class="plain" hidden>停用快查</button><!-- 关闭采集及本页授权状态。 -->
+      </div>
+    </header>
+    <div id="error" role="alert" hidden></div><!-- 独立显示操作错误，便于重试。 -->
+    <section id="gate" aria-labelledby="gate-title">
+      <h2 id="gate-title">正在打开本地工作台</h2><!-- 独立标签页的静态内容先于脚本显示。 -->
+      <p id="gate-body">正在连接商品快查。若长时间停在这里，可刷新当前标签页重试。</p><!-- 启用后才显示对应账号的目录。 -->
+      <button id="retry-load" type="button" hidden>重新载入工作台</button><!-- 控制器加载失败后提供直接恢复动作。 -->
+    </section>
+    <section id="workspace" hidden aria-label="商品目录">
+      <div class="overview" aria-live="polite">
+        <strong id="coverage"></strong><!-- 明确标识已读商品和目录完整度。 -->
+        <span id="progress"></span><!-- 来自控制器的实际进度或状态。 -->
+      </div>
+      <details id="omission-report" hidden>
+        <summary>查看未收录原因</summary><!-- 浏览器原生折叠控件，键盘也可展开。 -->
+        <dl id="omission-counts"></dl><!-- 只呈现当前账号的全局匿名计数。 -->
+        <p id="omission-note"></p><!-- 原因不全时说明如何按需补查。 -->
+      </details>
+      <div class="directory">
+        <div class="searchline" role="search">
+          <label class="searchmode"><span>搜索范围</span><select id="scope">
+            <option value="all">商品名和商家</option>
+            <option value="product">商品名称</option>
+            <option value="supplier">商家昵称</option>
+          </select></label><!-- 默认同时检索商品名称、关联名单昵称和联系方式中的商家显示名。 -->
+          <label class="query"><span id="query-label">搜索商品名或商家昵称</span><input id="query" type="search" autocomplete="off" placeholder="留空查看全部已收录商品"></label><!-- 无需搜索即可浏览；输入后按名称缩小范围。 -->
+        </div>
+        <div class="filters" aria-label="目录筛选">
+          <label class="product-filter"><span>库存</span><select id="stock"><option value="all">全部库存</option><option value="yes">有货</option><option value="no">缺货</option><option value="unknown">库存未知</option></select></label><!-- 单搜商家时收起商品筛选，但保留选择值。 -->
+          <label class="product-filter"><span>上架状态</span><select id="listed"><option value="all">全部状态</option><option value="yes">已上架</option><option value="no">已下架</option><option value="unknown">上架未知</option></select></label><!-- 包括未知状态，恢复时再应用该账号自己的选择。 -->
+          <label class="product-filter"><span>对接状态</span><select id="linked"><option value="all">全部对接状态</option><option value="no">未对接</option><option value="yes">已对接</option><option value="unknown">对接未知</option></select></label><!-- 默认包括全部已收录状态。 -->
+          <label><span>货源商</span><select id="merchant"><option value="all">全部货源商</option><option value="linked">有已对接商品的商家</option></select></label><!-- 是否有已对接商品由商家的全目录决定。 -->
+          <button id="reset" class="plain">恢复默认筛选</button><!-- 清空关键词，显示全部可搜索商品。 -->
+        </div>
+        <div id="last" hidden><!-- 保存最近操作，回到检索页可找回该行或邻近位置。 -->
+          <span id="last-name"></span>
+          <button class="text" id="back-row">回到原位置</button>
+          <button class="text" id="recheck">核对对接状态</button>
+        </div>
+        <div class="resultshead"><h2 id="directory-title">商品目录</h2><span id="matches" role="status"></span><button type="button" id="reveal-matches" class="text" hidden>查看这些结果</button></div><!-- 商品与商家共用一个结果表、计数和分页。 -->
+        <p id="merchant-legacy" hidden>部分旧目录尚缺商家显示名，可点击“全量更新”补齐。</p><!-- 只在按商家昵称搜索旧目录时提示。 -->
+        <div id="viewport" tabindex="0" aria-labelledby="directory-title">
+          <table><thead><tr>
+            <th scope="col">商家昵称</th><th scope="col">商品名称</th><th scope="col">我的成本价</th>
+            <th scope="col">状态 / 库存</th><th scope="col">对接状态</th>
+          </tr></thead><tbody id="rows"></tbody></table><!-- 一张商品占一行，保留同名独立商品。 -->
+        </div>
+        <p id="empty" hidden></p><!-- 区分未读取、正在读取、无匹配及目录为空。 -->
+        <nav class="pages" aria-label="搜索结果分页">
+          <span id="range"></span><!-- 提示本页结果的序号区间。 -->
+          <div><button id="prev" aria-label="上一页结果">上一页</button><span id="page"></span><button id="next" aria-label="下一页结果">下一页</button></div>
+        </nav>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

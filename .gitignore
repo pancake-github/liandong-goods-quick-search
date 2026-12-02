@@ -1,0 +1,21 @@
+# 本机依赖和构建产物。
+node_modules/
+dist/
+coverage/
+
+# 本地配置、缓存和诊断输出。
+.env
+.env.*
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.leveldb/
+cache/
+tmp/
+
+# 本地编辑器和系统文件。
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
