@@ -45,7 +45,8 @@
     *,*::before,*::after{box-sizing:border-box} [hidden]{display:none!important} /* 始终遵从折叠状态。 */
     button,input{font:inherit} button{cursor:pointer;color:inherit} button:disabled,input:disabled{cursor:default;opacity:.6} /* 统一输入设备和忙碌状态。 */
     :focus-visible{outline:3px solid #178b76;outline-offset:2px} /* 键盘操作时明确标出当前焦点。 */
-    .launcher{display:block;margin-left:auto;border:1px solid #0d574d;border-radius:12px;padding:9px 15px;background:#145e51;color:#fff;box-shadow:0 3px 12px #132d2624;font-weight:650} /* 折叠时仅留一个可以再次打开的按钮。 */
+    .launcher{display:block;margin-left:auto;border:1px solid #0d574d;border-radius:12px;padding:9px 15px;background:#145e51;color:#fff;box-shadow:0 3px 12px #132d2624;font-weight:650;touch-action:none;user-select:none} /* 折叠时可拖动位置，普通点击仍能打开。 */
+    .launcher:active{cursor:grabbing} /* 按住入口时提示可移动。 */
     .panel{width:min(390px,calc(100vw - 32px));max-height:calc(90vh - 28px);overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid #c4d6d0;border-radius:15px;box-shadow:0 10px 40px #16302b32} /* 窄屏也保留可滚动空间。 */
     header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:17px 19px 13px;background:#eef6f2;border-bottom:1px solid #d8e6df} /* 标题区域与结果区域分开。 */
     h2{font-size:18px;line-height:1.4;color:#143d33;margin:0;font-weight:700} /* 面板标题。 */
@@ -74,6 +75,7 @@
     panel.setAttribute("aria-labelledby", "quick-heading"); // 读屏器使用标题作为面板名称。
     launcher.setAttribute("aria-controls", panel.id); // 描述折叠按钮与面板的关系。
     launcher.setAttribute("aria-expanded", "false"); // 与初始显示状态一致。
+    launcher.title = "点击打开，按住拖动可移动位置"; // 提示移动方式，同时保留键盘打开能力。
     const header = element("header"); // 摆放标题、状态和收起按钮。
     const headingGroup = element("div"); // 标题与进度上下排列。
     const heading = element("h2", "", "货源商快查"); // 使用工具名称标明独立区域。
@@ -98,8 +100,61 @@
     panel.append(header, tools, count, list, more, element("div", "bottom")); // 组装面板视觉顺序。
     root.append(style, launcher, panel); // 将工具界面装入独立样式作用域。
     document.body.append(host); // 挂到真实列表页面。
-    ui = { host, panel, launcher, status, input, sync, count, list, more }; // 复用控件以保持输入焦点。
-    launcher.addEventListener("click", () => open()); // 用户点击时才开始第一次读取。
+    const events = new AbortController(); // 卸载面板时统一释放窗口级监听。
+    const initial = launcher.getBoundingClientRect(); // 记录默认入口坐标与尺寸。
+    let position = { x: initial.left, y: initial.top }, buttonSize = { width: initial.width, height: initial.height }; // 入口位置独立于展开后的临时面板坐标。
+    let pointer = null, dragged = false, positionChanged = false, suppressClick = false; // 区分真实拖动、普通点击和异步位置恢复。
+    const positionKey = "supplier-quick-launcher-position"; // 只保存本机入口坐标，不保存商家信息。
+    const clamp = (value, max) => Math.max(0, Math.min(value, Math.max(0, max))); // 小窗口中同样保证位置有效。
+    function place() { // 根据当前按钮或面板的尺寸计算可视区域内的位置。
+      if (!host.isConnected) return; // 站内离开后不再更新旧宿主。
+      if (!launcher.hidden) { const rect = launcher.getBoundingClientRect(); if (rect.width && rect.height) buttonSize = { width: rect.width, height: rect.height }; } // 窗口缩放后更新按钮尺寸。
+      const width = panel.hidden ? buttonSize.width : panel.getBoundingClientRect().width; // 展开时按面板实际宽度夹紧。
+      const height = panel.hidden ? buttonSize.height : panel.getBoundingClientRect().height; // 展开时按面板实际高度夹紧。
+      host.style.left = `${clamp(position.x, window.innerWidth - width)}px`; // 不改变原始入口位置，面板收起后仍回到拖放位置。
+      host.style.top = `${clamp(position.y, window.innerHeight - height)}px`; // 面板靠近底边时向上放置。
+      host.style.right = "auto"; // 改用可拖动的左侧坐标。
+    }
+    ui = { host, panel, launcher, status, input, sync, count, list, more, events, place }; // 复用控件并公开位置更新与清理方法。
+    launcher.addEventListener("pointerdown", event => { // 记录单指或鼠标左键的拖动起点。
+      if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return; // 其他按键或额外手指不参与拖动。
+      const rect = launcher.getBoundingClientRect(); // 使用可见按钮的实际坐标，避免窗口缩小时产生跳动。
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top, previous: position }; // 保存取消操作时可恢复的坐标。
+      dragged = false; suppressClick = false; // 新的点击不继承上一次拖动的状态。
+      try { launcher.setPointerCapture(event.pointerId); } catch {} // 将移动和释放继续交给该按钮。
+    });
+    launcher.addEventListener("pointermove", event => { // 按住入口移动超过阈值后才开始拖动。
+      if (!pointer || event.pointerId !== pointer.id) return; // 只处理开始操作的那个指针。
+      const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y; // 计算相对于起点的偏移。
+      if (!dragged && Math.hypot(dx, dy) < 5) return; // 轻微手抖仍视为普通点击。
+      dragged = true; positionChanged = true; // 防止稍后返回的旧位置覆盖用户拖动。
+      position = { x: clamp(pointer.left + dx, window.innerWidth - buttonSize.width), y: clamp(pointer.top + dy, window.innerHeight - buttonSize.height) }; // 入口始终留在可见范围。
+      place(); // 拖动时立即更新屏幕位置。
+      event.preventDefault(); // 避免触屏把拖动误当作页面平移。
+    });
+    launcher.addEventListener("pointerup", event => { // 指针释放时保存完成的拖放位置。
+      if (!pointer || event.pointerId !== pointer.id) return; // 无关指针不能结束操作。
+      suppressClick = dragged; pointer = null; // 仅阻止本次拖动产生的点击，键盘点击不受影响。
+      if (dragged) { try { void globalThis.chrome?.storage?.local?.set({ [positionKey]: position })?.catch(() => {}); } catch {} } // 扩展失效时保留本次页面位置。
+      dragged = false; // 为下一次手势复位。
+    });
+    launcher.addEventListener("pointercancel", event => { // 系统取消手势时恢复拖动前位置。
+      if (!pointer || event.pointerId !== pointer.id) return; // 只清理当前指针。
+      position = pointer.previous; pointer = null; dragged = false; suppressClick = false; place(); // 不保存未完成的拖动。
+    });
+    launcher.addEventListener("lostpointercapture", event => { // 突然失去指针捕获时不留下半次拖动。
+      if (!pointer || event.pointerId !== pointer.id) return; // 正常释放后已经清理，不重复回滚。
+      position = pointer.previous; pointer = null; dragged = false; suppressClick = false; place(); // 恢复拖放前的位置并等待下一次手势。
+    });
+    launcher.addEventListener("click", event => { if (suppressClick && event.detail !== 0) { suppressClick = false; return; } open(); }); // 拖动不打开，普通点击及键盘激活照常打开。
+    window.addEventListener("resize", place, { signal: events.signal }); // 窗口大小改变时重新限制可见区域。
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null; // 结果变化可能使面板高度改变。
+    observer?.observe(panel); ui.observer = observer; // 展开后仍防止面板随内容增长超出屏幕。
+    try { void globalThis.chrome?.storage?.local?.get(positionKey)?.then(saved => { // 异步恢复本机此前保存的位置。
+      if (ui?.host !== host || positionChanged) return; // 旧页面或用户刚拖动时不覆盖当前意图。
+      const value = saved?.[positionKey]; // 只接收保存过的坐标。
+      if (Number.isFinite(value?.x) && Number.isFinite(value?.y)) { position = { x: value.x, y: value.y }; place(); } // 不信任无效或缺失的存储值。
+    }).catch(() => {}); } catch {} // 扩展上下文失效时沿用默认位置。
     fold.addEventListener("click", collapse); // 手动暂时收起面板。
     input.addEventListener("input", () => { limit = pageSize; list.scrollTop = 0; render(); }); // 输入变化时从首批结果开始。
     more.addEventListener("click", () => { limit += pageSize; render(); }); // 保留当前查询并展开下一批。
@@ -119,6 +174,7 @@
     activeJob?.abort(); // 站内切换栏目时停止当前导航和读取。
     clearTimeout(reloadTimer); // 取消已经不相关的重载提示。
     refreshVersion++; // 让旧标签页的延迟回调失效。
+    ui?.events.abort(); ui?.observer?.disconnect(); // 释放窗口监听和面板尺寸观察器。
     ui?.host.remove(); // 移除入口按钮、面板和它们的事件监听。
     ui = null; rows = null; activeJob = null; // 离开已绑定列表时丢弃商家索引。
     stage = "idle"; totalPages = 0; limit = pageSize; // 下次进入时从未同步状态开始。
@@ -128,6 +184,7 @@
     ui.panel.hidden = true; // 隐藏面板而保留本次查询。
     ui.launcher.hidden = false; // 保留重新打开的入口。
     ui.launcher.setAttribute("aria-expanded", "false"); // 同步无障碍展开状态。
+    ui.place(); // 恢复拖放后的入口位置，而不是展开面板时的临时位置。
     ui.launcher.focus({ preventScroll: true }); // 交还键盘焦点且保持商家行的位置。
   }
 
@@ -137,6 +194,7 @@
     ui.panel.hidden = false; // 展开搜索区域。
     ui.launcher.hidden = true; // 避免同一工具出现两个入口。
     ui.launcher.setAttribute("aria-expanded", "true"); // 向辅助技术报告展开状态。
+    ui.place(); // 面板在入口附近展开，并始终保持在当前窗口内。
     ui.input.focus({ preventScroll: true }); // 连续点击入口只重新聚焦。
     if (startFresh && (stage === "idle" || stage === "reloading")) void scan(); // 重载回到列表后才读取各页。
     else if (stage === "idle") void refresh(); // 首次手动打开时通过控制器取得最新首页。
