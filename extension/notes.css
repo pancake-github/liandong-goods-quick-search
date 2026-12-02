@@ -1,0 +1,38 @@
+:root { color-scheme:light; font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif; color:#253831; background:#f2f5ef; } /* 延续工作台的自然配色。 */
+* { box-sizing:border-box; } /* 内容尺寸包含边框。 */
+[hidden] { display:none !important; } /* 折叠状态不占据空间。 */
+body { margin:0; } /* 由主容器统一控制留白。 */
+button,input,select { font:inherit; color:inherit; } /* 输入控件使用统一字体。 */
+button { cursor:pointer; border:1px solid #cbd5c9; border-radius:9px; padding:8px 12px; background:#fff; } /* 保持足够的点击面积。 */
+button:hover { filter:brightness(.97); } button:disabled { cursor:default; opacity:.55; } /* 禁用状态清晰可见。 */
+input,select { border:1px solid #cbd5c9; border-radius:9px; padding:9px 11px; background:#fff; } /* 统一表单视觉。 */
+:focus-visible { outline:3px solid #499a78; outline-offset:2px; } /* 键盘使用时保留焦点提示。 */
+.shell { max-width:1460px; margin:0 auto; padding:clamp(18px,3vw,42px); } /* 页面随窗口宽度自适应。 */
+.topbar { display:flex; align-items:end; justify-content:space-between; gap:18px; flex-wrap:wrap; } /* 顶部说明与备份入口分开。 */
+.eyebrow { color:#62806c; letter-spacing:.06em; font-size:12px; font-weight:700; margin:0 0 4px; } /* 使用较小标签说明上下文。 */
+h1,h2,p { margin:0; } h1 { font-size:clamp(25px,3vw,36px); line-height:1.2; } h2 { font-size:17px; } /* 视觉层级清楚。 */
+.subtitle,.storage-hint { color:#62766a; font-size:13px; } .subtitle { margin-top:8px; } .storage-hint { margin:14px 0 5px; } /* 说明隐私及缓存边界。 */
+.header-actions { display:flex; flex-wrap:wrap; gap:8px; } .secondary { background:#fff; } /* 备份动作保持可见。 */
+.status { min-height:24px; padding:3px 0; color:#346f50; font-size:13px; } .status.error { color:#a13d37; } /* 状态与错误使用不同颜色。 */
+.workspace { display:grid; grid-template-columns:minmax(240px,310px) minmax(0,1fr); gap:18px; min-height:520px; } /* 左侧查找，右侧编辑。 */
+.sidebar,.editor-area { background:#fff; border:1px solid #d8e2d6; border-radius:16px; box-shadow:0 7px 24px #243d2b0a; } /* 两列各自形成卡片。 */
+.sidebar { padding:17px; display:flex; flex-direction:column; min-height:0; } /* 搜索始终位于列表上方。 */
+.list-header { display:flex; align-items:center; justify-content:space-between; gap:8px; } #count { color:#758779; font-size:12px; } /* 数量与新建操作并排。 */
+.primary { background:#245845; border-color:#245845; color:#fff; font-weight:650; } /* 主要保存和新建按钮。 */
+.search-label { color:#586f60; font-size:12px; margin:18px 0 5px; font-weight:600; } #search { width:100%; } /* 明确搜索入口。 */
+.notes-list { display:flex; flex-direction:column; gap:9px; overflow:auto; max-height:65vh; padding:12px 1px 2px; } /* 长列表独立滚动。 */
+.note-item { text-align:left; width:100%; white-space:normal; border-color:transparent; padding:12px; box-shadow:0 2px 7px #695b2311; } /* 每条备注显示为便签卡片。 */
+.note-item.selected { outline:2px solid #36785a; outline-offset:1px; } /* 标记正在编辑的便签。 */
+.note-item strong,.note-item span { display:block; overflow-wrap:anywhere; } .note-item strong { font-size:14px; } .note-item span { color:#63766b; font-size:12px; margin-top:5px; white-space:pre-wrap; } /* 标题与正文预览分层。 */
+.note-item span.preview { max-height:4.5em; overflow:hidden; } /* 长备注不会撑满列表。 */
+.list-empty { color:#7a897d; font-size:13px; padding:22px 4px; } /* 空列表与无搜索结果的反馈。 */
+.editor-area { padding:clamp(18px,3vw,32px); } .empty { text-align:center; color:#647a6b; padding:100px 16px; } .empty h2 { color:#365744; } .empty p { margin:8px 0 18px; } .empty-mark { font-size:38px; color:#a68d48; margin-bottom:12px; } /* 没有选中便签时引导新建。 */
+.editor-header { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; } .save-state,.updated { color:#718477; font-size:12px; } /* 保存状态与时间。 */
+.field-label { display:block; color:#526a58; font-size:12px; font-weight:650; margin:14px 0 6px; } #note-title { width:100%; } /* 标题输入保持全宽。 */
+.toolbar { display:flex; gap:8px 15px; align-items:center; flex-wrap:wrap; background:#f7f9f4; border:1px solid #dbe4d7; border-radius:10px 10px 0 0; padding:8px 10px; } /* 格式控制贴近编辑区域。 */
+.toolbar label { display:flex; align-items:center; gap:6px; color:#536b59; font-size:12px; } .toolbar select { padding:5px 7px; } .tool-button { padding:5px 9px; } /* 控件在窄屏换行。 */
+.note-body { min-height:260px; max-height:54vh; overflow:auto; padding:20px; border:1px solid #e2d6ac; border-top:0; border-radius:0 0 10px 10px; color:#26332c; white-space:pre-wrap; overflow-wrap:anywhere; background:#fff6d5; } /* 纸张风格编辑区。 */
+.note-body:empty::before { content:attr(data-placeholder); color:#a59875; pointer-events:none; } /* 空白输入提示。 */
+.editor-hint { font-size:12px; color:#76877a; margin:8px 0 15px; } .editor-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .spacer { flex:1; } .danger { color:#a3443c; border-color:#e4c8c3; } /* 保存与删除分开放置。 */
+[data-color="yellow"] { background:#fff6d5; } [data-color="cream"] { background:#faf8ee; } [data-color="pink"] { background:#fff0ef; } [data-color="green"] { background:#eaf6e9; } [data-color="blue"] { background:#eaf4fb; } /* 固定安全色板，避免任意样式注入。 */
+@media(max-width:700px) { .workspace { grid-template-columns:1fr; } .notes-list { max-height:220px; } .empty { padding:45px 16px; } .header-actions { width:100%; } } /* 窄窗口上下排列并保持可操作。 */

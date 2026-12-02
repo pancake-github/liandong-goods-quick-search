@@ -40,6 +40,7 @@ input,select { height:39px; padding:6px 9px; font-size:14px; font-weight:400; co
 .filters { display:flex; align-items:end; gap:7px 13px; flex-wrap:wrap; padding-top:12px; padding-bottom:16px; } /* 宽屏并排，窄屏换行。 */
 .filters select { min-width:100px; height:34px; } /* 统一各下拉选项的高度。 */
 #reset { margin-left:auto; font-size:12px; } /* 恢复默认筛选为次要操作。 */
+.notes-trigger { background:#fff6d9; border-color:#e8d69e; color:#604b1b; font-weight:600; } /* 暖色入口靠近筛选区，便于找到个人便签。 */
 #last { display:flex; gap:6px 10px; align-items:center; flex-wrap:wrap; background:#f3f7f0; border-block:1px solid #e0e7dc; padding-block:7px; font-size:13px; } /* 保留最近一条官方页操作的返回入口。 */
 #last-name { color:#38523d; overflow-wrap:anywhere; } /* 长商品名可自动折行。 */
 .resultshead { gap:12px; padding-block:11px; } #matches,#range,#page { color:#56685c; font-size:13px; } /* 同时显示命中数及分页。 */

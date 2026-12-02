@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "链动商品快查",
-  "version": "1.2.11",
+  "version": "1.2.12",
   "description": "在链动小铺已关联货源商页面打开本机商品目录，按商品名称搜索、筛选库存并回到官方对接入口。",
   "permissions": ["scripting", "storage"],
   "host_permissions": ["https://wzyp.cn/*"],

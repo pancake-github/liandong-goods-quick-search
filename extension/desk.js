@@ -425,6 +425,7 @@ function setControls() {
   }
   const enabled = !!state?.enabled; // 当前授权来自控制器。
   const ready = enabled && !!state?.ready && !!storageKey; // 控制所有可能展示缓存数据的入口。
+  byId("notes-open-header").hidden = ready; // 未绑定时仍可打开便签，绑定后入口显示在筛选区。
   const busy = !!state?.busy; // 反映真实读取状态。
   byId("returnToSource").disabled = !execute || pending.has("returnToSource"); // 即使未绑定账号，也可以返回发起本次打开的商家页。
   const enable = byId("enable"); // 未绑定时保留一键进入入口。
@@ -560,6 +561,16 @@ byId("recheck").addEventListener("click", () => { // 重新读取官方对接状
   save(); void command("recheck", { supplierKey: row.supplier.key, id: row.product.id }); // 结果由状态推送回写。
 });
 view.addEventListener("scroll", queueSave, { passive: true }); // 表格滚动后保留精确位置。
+for (const id of ["notes-open", "notes-open-header"]) byId(id).addEventListener("click", () => { // 两个入口都打开同一个独立的便签工作区。
+  const notesWindow = window.open("", "linked-goods-notes", "popup,width=1200,height=820,resizable=yes,scrollbars=yes"); // 查找已打开的同名窗口，空地址不会重载正在编辑的内容。
+  if (!notesWindow) { showError("未能打开备注窗口，请检查浏览器是否阻止弹出窗口。"); return; } // 弹窗被拦截时给出明确提示。
+  try { // 只能读写属于本扩展的窗口，避免误操作其他来源。
+    const expected = new URL("notes.html", location.href); // 将目标限定在本扩展便签页。
+    if (notesWindow.location.href === "about:blank") notesWindow.location.href = expected.href; // 新窗口首次导航到本地页面。
+    else if (notesWindow.location.href !== expected.href) { showError("已有同名窗口未显示备注页面，请关闭该窗口后重试。"); return; } // 不替换已打开的其他页面。
+    notesWindow.focus(); // 已打开时只切换焦点，不触发未保存内容的离开确认。
+  } catch { showError("无法访问已打开的同名窗口，请关闭该窗口后重试。"); } // 跨来源窗口不可访问时不导航或覆盖。
+});
 window.addEventListener("pagehide", save); // 关闭或刷新扩展页时保存最后一刻的视图。
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); }); // 打开官方标签页时同步保存。
 byId("retry-load").addEventListener("click", () => location.reload()); // 使用常规页面刷新重试当前本地工作台。

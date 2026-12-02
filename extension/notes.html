@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><!-- 备注按中文及其他 Unicode 文字保存。 -->
+  <meta name="viewport" content="width=device-width,initial-scale=1"><!-- 小窗口自动调整布局。 -->
+  <title>我的备注便签</title><!-- 单独窗口，保留原商品工作台。 -->
+  <link rel="stylesheet" href="notes.css"><!-- 界面仅使用扩展内本地样式。 -->
+  <script type="module" src="notes.js"></script><!-- 页面交互和持久化。 -->
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div><p class="eyebrow">链动商品快查 · 本机笔记</p><h1>我的备注便签</h1><p class="subtitle">写下商家信息，随时搜索。备注独立保存，更新货源目录不会删除。</p></div>
+      <div class="header-actions"><button id="export-notes" type="button" class="secondary">导出备份</button><button id="import-notes" type="button" class="secondary">导入备份</button><input id="import-file" type="file" accept="application/json,.json" hidden></div><!-- 手动备份用于迁移或卸载扩展前保存。 -->
+    </header>
+    <p class="storage-hint">备注只保存在本浏览器中；卸载扩展或清理扩展数据前，请先导出备份。</p><!-- 清晰说明存储和备份边界。 -->
+    <p id="status" class="status" role="status" aria-live="polite"></p><!-- 保存及错误反馈不遮挡输入。 -->
+    <section class="workspace" aria-label="备注便签">
+      <aside class="sidebar">
+        <div class="list-header"><div><h2>便签</h2><span id="count">0 条</span></div><button id="new-note" type="button" class="primary">＋ 新建便签</button></div>
+        <label class="search-label" for="search">搜索便签</label><input id="search" type="search" autocomplete="off" placeholder="搜索商家名或备注内容"><!-- 搜索覆盖标题与正文。 -->
+        <div id="notes-list" class="notes-list" aria-label="便签列表"></div><!-- 数据通过文本节点呈现。 -->
+      </aside>
+      <section id="editor-area" class="editor-area" aria-label="编辑便签">
+        <div id="editor-empty" class="empty"><div class="empty-mark">✎</div><h2>记录值得记住的信息</h2><p>新建一张便签，写下商家名称和备注。</p><button id="empty-new" type="button" class="primary">新建便签</button></div>
+        <div id="editor-card" class="editor-card" hidden>
+          <div class="editor-header"><div><p class="eyebrow">编辑便签</p><h2>记录你的备注</h2></div><span id="save-state" class="save-state">已保存</span></div>
+          <label for="note-title" class="field-label">标题 / 商家名</label><input id="note-title" type="text" maxlength="200" placeholder="例如：填写货源商昵称"><!-- 标题可独立编辑，不强制关联商家。 -->
+          <label class="field-label" for="note-body">备注内容</label>
+          <div class="toolbar" role="toolbar" aria-label="文字与便签样式">
+            <button id="bold" class="tool-button" type="button" title="选中文字后加粗"><strong>B</strong> 加粗</button>
+            <label>文字颜色<select id="text-color" aria-label="所选文字颜色"><option value="#26332c">深色</option><option value="#ba3d37">红色</option><option value="#2b678d">蓝色</option><option value="#247856">绿色</option><option value="#8a58a0">紫色</option></select></label>
+            <label>便签背景<select id="note-color" aria-label="便签背景颜色"><option value="yellow">暖黄</option><option value="cream">米白</option><option value="pink">浅粉</option><option value="green">浅绿</option><option value="blue">浅蓝</option></select></label>
+          </div>
+          <div id="note-body" class="note-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="备注内容" data-placeholder="在这里写下需要记住的信息……"></div><!-- 支持选中文字后进行安全格式设置。 -->
+          <p class="editor-hint">选中文字后可加粗或修改文字颜色；背景颜色应用于整张便签。</p>
+          <div class="editor-actions"><button id="delete-note" type="button" class="danger">删除便签</button><div class="spacer"></div><span id="updated" class="updated"></span><button id="save-note" type="button" class="primary">保存便签</button></div>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

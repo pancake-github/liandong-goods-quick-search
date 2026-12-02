@@ -12,6 +12,7 @@
     <header class="topbar">
       <div><h1>链动商品快查</h1><div id="account" hidden></div></div><!-- 通过账号验证后才显示账户。 -->
       <div class="commands" aria-label="目录操作">
+        <button id="notes-open-header" type="button" class="notes-trigger">备注便签</button><!-- 未绑定时也能打开独立保存的便签。 -->
         <button id="returnToSource" disabled>返回商家页</button><!-- 切回启动此工作台的商家标签页并保留检索位置。 -->
         <button id="enable" class="primary" disabled>启用并绑定</button><!-- 进入绑定当前账号的流程。 -->
         <button id="start" class="primary" hidden>全量更新</button><!-- 发起完整读取。 -->
@@ -50,6 +51,7 @@
           <label class="product-filter"><span>上架状态</span><select id="listed"><option value="all">全部状态</option><option value="yes">已上架</option><option value="no">已下架</option><option value="unknown">上架未知</option></select></label><!-- 包括未知状态，恢复时再应用该账号自己的选择。 -->
           <label class="product-filter"><span>对接状态</span><select id="linked"><option value="all">全部对接状态</option><option value="no">未对接</option><option value="yes">已对接</option><option value="unknown">对接未知</option></select></label><!-- 默认包括全部已收录状态。 -->
           <label><span>货源商</span><select id="merchant"><option value="all">全部货源商</option><option value="linked">有已对接商品的商家</option></select></label><!-- 是否有已对接商品由商家的全目录决定。 -->
+          <button id="notes-open" type="button" class="notes-trigger">📝 备注便签</button><!-- 备注不跟随货源目录更新而清除。 -->
           <button id="reset" class="plain">恢复默认筛选</button><!-- 清空关键词，显示全部可搜索商品。 -->
         </div>
         <div id="last" hidden><!-- 保存最近操作，回到检索页可找回该行或邻近位置。 -->
