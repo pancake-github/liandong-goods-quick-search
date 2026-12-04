@@ -8,8 +8,10 @@ const body = byId("rows"); // 仅替换结果行，保留输入框和其他键�
 const resultsSlot = byId("results-slot"), resultsPane = byId("results-pane"); // 展开时仍使用同一张表和同一组分页控件。
 const returnToFilters = byId("catalog-return"), outerScroll = document.scrollingElement; // 内层滚动与网页外层分别判断。
 const edgeTolerance = 2; // 缩放后的滚动位置允许有小数误差。
+const topReturnWheelGap = 90; // 间隔更短的连续事件视为同一次滚轮输入，合并触控板惯性。
 let expandedCatalog = false, catalogMotion = null; // 逻辑状态与还在播放的动画分别记录。
-let outerOffset = outerScroll.scrollTop, previousOuter = outerOffset, previousInner = 0; // 保留进入前的页面位置并记录滚动方向。
+let outerOffset = outerScroll.scrollTop, previousOuter = outerOffset; // 保留进入前的页面位置并记录外层滚动方向。
+let topReturnSteps = 0, lastUpWheelAt = -Infinity; // 只累计已经到顶后分开的向上滚动。
 const batchSize = 35; // 每页渲染的行数，所有其他结果都能通过分页查看。
 const defaultFilters = { scope: "all", query: "", stock: "all", listed: "all", linked: "all", merchant: "all" }; // 新用户和恢复默认时展示全部可搜索商品；老账号保存过的筛选继续沿用。
 const scopeNames = { all: "商品名或商家昵称", product: "商品名称", supplier: "商家昵称" }; // 明确区分综合、商品和商家三种查询。
@@ -335,49 +337,49 @@ function alignExpandedCatalog() {
 function setExpandedCatalog(expand, animate = true) {
   const root = document.documentElement;
   if (expandedCatalog === expand && (animate || !catalogMotion)) return; // 避免重复切换。账号失效时可立即结束正在收起的动画。
-  const before = resultsPane.getBoundingClientRect(); // 动画始于当前屏幕位置，即使正在反向切换。
+  const paneState = () => ({rect:resultsPane.getBoundingClientRect(), shadow:getComputedStyle(resultsPane).boxShadow}); // 记录当前位置和阴影，即使正在反向切换。
+  const before = paneState();
   const wasFixed = root.classList.contains("catalog-expanded");
   catalogMotion?.cancel();
   catalogMotion = null;
   expandedCatalog = expand;
+  topReturnSteps = 0;
+  lastUpWheelAt = -Infinity;
   if (expand && !wasFixed) {
     outerOffset = outerScroll.scrollTop; // 返回时露出此前的筛选区。
     const pagesHeight = resultsPane.querySelector(".pages").getBoundingClientRect().height;
     resultsSlot.style.setProperty("--pages-height", `${pagesHeight}px`); // 先记录正常分页高度，为原位置保留空间。
   }
-  returnToFilters.hidden = !expand;
-
   const restore = () => {
+    returnToFilters.hidden = true;
     root.classList.remove("catalog-expanded");
     outerScroll.scrollTop = outerOffset;
     previousOuter = outerScroll.scrollTop; // 布局恢复产生的滚动不触发再次展开。
-    previousInner = view.scrollTop;
   };
   if (!expand) restore(); // 实测此时的原位，窗口尺寸变化后仍能正确返回。
   if (expand) {
+    returnToFilters.hidden = false;
     alignExpandedCatalog(); // 固定前先设好宽度，避免窄窗口的横向滚动被重置。
     root.classList.add("catalog-expanded");
     if (document.activeElement !== document.body && !resultsPane.contains(document.activeElement)) view.focus({preventScroll:true}); // 避免键盘焦点留在被覆盖的筛选区。
   }
-  const after = resultsPane.getBoundingClientRect();
+  const after = paneState();
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!animate || reduceMotion || !before.height || !after.height) {
-    previousInner = view.scrollTop;
-    return;
-  }
+  if (!animate || reduceMotion || !before.rect.height || !after.rect.height) return;
   if (!expand) {
     alignExpandedCatalog();
     root.classList.add("catalog-expanded"); // 收起动画期间仍保持面板独立，结束后回到正常文档流。
+    returnToFilters.hidden = false; // 保持分页的起始布局，直到表头回到原位。
   }
   const viewportBottom = root.clientHeight;
-  const frame = rect => ({top:`${rect.top}px`, bottom:`${viewportBottom - rect.bottom}px`}); // 只移动上下边缘，使文字全程按原大小显示。
-  const motion = resultsPane.animate([frame(before), frame(after)], {duration:240, easing:"cubic-bezier(.2, .75, .3, 1)"});
+  const frame = ({rect, shadow}) => ({top:`${rect.top}px`, bottom:`${viewportBottom - rect.bottom}px`, boxShadow:shadow}); // 让边缘与阴影一起过渡，文字保持原大小。
+  const motion = resultsPane.animate([frame(before), frame(after)], {duration:300, easing:"cubic-bezier(.25, .1, .25, 1)", fill:"both"});
   catalogMotion = motion;
   motion.onfinish = () => {
     if (catalogMotion !== motion) return; // 更早的动画不能收起新展开的列表。
     catalogMotion = null;
     if (!expandedCatalog) restore();
-    previousInner = view.scrollTop; // 展开变高后，浏览器可能已调低内层滚动位置。
+    motion.cancel(); // 先让文档接管末帧的位置，再清掉动画，避免收尾闪回顶部。
   };
 }
 
@@ -449,7 +451,7 @@ function draw(spot = null, highlight = false) {
     if (highlight) target.classList.add("picked"); // 用户明确返回位置时突出定位结果。
   }
   if (!elements.length && expandedCatalog) setExpandedCatalog(false, false); // 空结果回到筛选区。
-  previousInner = view.scrollTop; // 翻页或重新渲染导致的回顶不视为用户上滑。
+  topReturnSteps = 0; // 新结果页从零开始计数，程序引起的回顶不算滚轮输入。
   lastBar(); // 同步显示上一笔操作现在的实际情况。
 }
 
@@ -632,24 +634,32 @@ byId("recheck").addEventListener("click", () => { // 重新读取官方对接状
   const row = catalog.get(settings?.last?.spot?.key); if (row?.access !== "catalogue" || !row.itemURL) return; // 旧操作历史不能为目前的只读商品重新核对或回填对接状态。
   save(); void command("recheck", { supplierKey: row.supplier.key, id: row.product.id }); // 结果由状态推送回写。
 });
-view.addEventListener("scroll", queueSave, { passive: true }); // 表格滚动后保留精确位置。
+view.addEventListener("scroll", () => {
+  queueSave(); // 表格滚动后保留精确位置。
+  if (view.scrollTop > edgeTolerance) topReturnSteps = 0; // 拖动或键盘离开顶端也清零。
+}, {passive:true});
 window.addEventListener("scroll", () => {
   const top = outerScroll.scrollTop;
   const down = top > previousOuter;
   previousOuter = top;
   if (!expandedCatalog && !catalogMotion && down && outerAtEnd() && canExpandCatalog()) setExpandedCatalog(true);
 }, {passive:true}); // 外层向下滚到底时，表头和列表一起展开。
-view.addEventListener("scroll", () => {
-  const top = view.scrollTop;
-  const returnedToTop = previousInner > edgeTolerance && top <= edgeTolerance;
-  previousInner = top;
-  if (expandedCatalog && !catalogMotion && returnedToTop) setExpandedCatalog(false);
-}, {passive:true}); // 内层滚回顶端便恢复筛选区。
 window.addEventListener("wheel", event => {
   if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return; // 保留浏览器缩放和表格横向滚动。
-  if (expandedCatalog && view.contains(event.target) && event.deltaY < 0 && view.scrollTop <= edgeTolerance) {
-    setExpandedCatalog(false); // 内层本来就在顶端时，向上滚仍可返回。
-  } else if (!expandedCatalog && !catalogMotion && event.deltaY > 0 && outerAtEnd() && canExpandCatalog() &&
+  if (expandedCatalog) {
+    if (!view.contains(event.target)) return;
+    if (event.deltaY > 0) {
+      topReturnSteps = 0; // 从顶端往下翻，取消已有的向上计数。
+      lastUpWheelAt = -Infinity;
+      return;
+    }
+    const separated = event.timeStamp - lastUpWheelAt >= topReturnWheelGap;
+    lastUpWheelAt = event.timeStamp; // 到顶前也记录，避免同一段上滑的后续事件被认作新输入。
+    if (catalogMotion || !separated || view.scrollTop > edgeTolerance) return;
+    if (++topReturnSteps === 3) requestAnimationFrame(() => {
+      if (expandedCatalog && topReturnSteps >= 3) setExpandedCatalog(false); // 先结束本次内层滚轮，再收起，避免立即带动外层。
+    });
+  } else if (!catalogMotion && event.deltaY > 0 && outerAtEnd() && canExpandCatalog() &&
       (!view.contains(event.target) || view.scrollHeight - view.clientHeight - view.scrollTop <= edgeTolerance)) {
     setExpandedCatalog(true); // 外层没有可滚距离时，向下越过列表边缘也能展开。
   }
