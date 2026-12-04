@@ -5,6 +5,11 @@ let execute, shopNavigation, officialRecordURL, checkedOmissionReasons; // 界�
 const byId = id => document.getElementById(id); // 按静态页面内的标识找到对应控件。
 const view = byId("viewport"); // 表格有自己的滚动区，打开官方页时单独记忆位置。
 const body = byId("rows"); // 仅替换结果行，保留输入框和其他键盘焦点。
+const resultsSlot = byId("results-slot"), resultsPane = byId("results-pane"); // 展开时仍使用同一张表和同一组分页控件。
+const returnToFilters = byId("catalog-return"), outerScroll = document.scrollingElement; // 内层滚动与网页外层分别判断。
+const edgeTolerance = 2; // 缩放后的滚动位置允许有小数误差。
+let expandedCatalog = false, catalogMotion = null; // 逻辑状态与还在播放的动画分别记录。
+let outerOffset = outerScroll.scrollTop, previousOuter = outerOffset, previousInner = 0; // 保留进入前的页面位置并记录滚动方向。
 const batchSize = 35; // 每页渲染的行数，所有其他结果都能通过分页查看。
 const defaultFilters = { scope: "all", query: "", stock: "all", listed: "all", linked: "all", merchant: "all" }; // 新用户和恢复默认时展示全部可搜索商品；老账号保存过的筛选继续沿用。
 const scopeNames = { all: "商品名或商家昵称", product: "商品名称", supplier: "商家昵称" }; // 明确区分综合、商品和商家三种查询。
@@ -321,6 +326,69 @@ function queueSave() {
   saveTimer = setTimeout(save, 150); // 停稳后立即记住准确位置。
 }
 
+function alignExpandedCatalog() {
+  const slot = resultsSlot.getBoundingClientRect(); // 以占位框为准，窄窗口中也保持原表的横向位置。
+  resultsPane.style.setProperty("--pane-left", `${slot.left}px`);
+  resultsPane.style.setProperty("--pane-width", `${slot.width}px`);
+}
+
+function setExpandedCatalog(expand, animate = true) {
+  const root = document.documentElement;
+  if (expandedCatalog === expand && (animate || !catalogMotion)) return; // 避免重复切换。账号失效时可立即结束正在收起的动画。
+  const before = resultsPane.getBoundingClientRect(); // 动画始于当前屏幕位置，即使正在反向切换。
+  const wasFixed = root.classList.contains("catalog-expanded");
+  catalogMotion?.cancel();
+  catalogMotion = null;
+  expandedCatalog = expand;
+  if (expand && !wasFixed) {
+    outerOffset = outerScroll.scrollTop; // 返回时露出此前的筛选区。
+    const pagesHeight = resultsPane.querySelector(".pages").getBoundingClientRect().height;
+    resultsSlot.style.setProperty("--pages-height", `${pagesHeight}px`); // 先记录正常分页高度，为原位置保留空间。
+  }
+  returnToFilters.hidden = !expand;
+
+  const restore = () => {
+    root.classList.remove("catalog-expanded");
+    outerScroll.scrollTop = outerOffset;
+    previousOuter = outerScroll.scrollTop; // 布局恢复产生的滚动不触发再次展开。
+    previousInner = view.scrollTop;
+  };
+  if (!expand) restore(); // 实测此时的原位，窗口尺寸变化后仍能正确返回。
+  if (expand) {
+    alignExpandedCatalog(); // 固定前先设好宽度，避免窄窗口的横向滚动被重置。
+    root.classList.add("catalog-expanded");
+    if (document.activeElement !== document.body && !resultsPane.contains(document.activeElement)) view.focus({preventScroll:true}); // 避免键盘焦点留在被覆盖的筛选区。
+  }
+  const after = resultsPane.getBoundingClientRect();
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!animate || reduceMotion || !before.height || !after.height) {
+    previousInner = view.scrollTop;
+    return;
+  }
+  if (!expand) {
+    alignExpandedCatalog();
+    root.classList.add("catalog-expanded"); // 收起动画期间仍保持面板独立，结束后回到正常文档流。
+  }
+  const viewportBottom = root.clientHeight;
+  const frame = rect => ({top:`${rect.top}px`, bottom:`${viewportBottom - rect.bottom}px`}); // 只移动上下边缘，使文字全程按原大小显示。
+  const motion = resultsPane.animate([frame(before), frame(after)], {duration:240, easing:"cubic-bezier(.2, .75, .3, 1)"});
+  catalogMotion = motion;
+  motion.onfinish = () => {
+    if (catalogMotion !== motion) return; // 更早的动画不能收起新展开的列表。
+    catalogMotion = null;
+    if (!expandedCatalog) restore();
+    previousInner = view.scrollTop; // 展开变高后，浏览器可能已调低内层滚动位置。
+  };
+}
+
+function outerAtEnd() {
+  return outerScroll.scrollHeight - outerScroll.clientHeight - outerScroll.scrollTop <= edgeTolerance;
+}
+
+function canExpandCatalog() {
+  return !byId("workspace").hidden && body.rows.length > 0 && view.scrollHeight - view.clientHeight > edgeTolerance;
+}
+
 function findSpot(spot) {
   if (!spot || !matches.length) return null; // 空结果没有可锚定的行。
   for (const key of [spot.key, spot.next, spot.prev].filter(Boolean)) { // 优先原商品，其次下一条和上一条。
@@ -380,6 +448,8 @@ function draw(spot = null, highlight = false) {
     view.scrollTop += target.getBoundingClientRect().top - tableTop() - (spot.offset || 0); // 用相对位置微调到历史视口。
     if (highlight) target.classList.add("picked"); // 用户明确返回位置时突出定位结果。
   }
+  if (!elements.length && expandedCatalog) setExpandedCatalog(false, false); // 空结果回到筛选区。
+  previousInner = view.scrollTop; // 翻页或重新渲染导致的回顶不视为用户上滑。
   lastBar(); // 同步显示上一笔操作现在的实际情况。
 }
 
@@ -463,6 +533,7 @@ function changed(next) {
   if (!same) clearTimeout(saveTimer); // 保留同账号尚未写入的滚动变更。
   state = next; storageKey = key; // 切换到控制器核实过的新状态。
   if (!key) {
+    setExpandedCatalog(false, false); // 账号切换或解绑时关闭展开视图。
     catalog.clear(); locatableShops.clear(); unindexed = null; linkedMerchants.clear(); matches = []; hiddenMatches = 0; settings = null; body.replaceChildren(); // 立即清除前一账号的可见内容、导航和内存索引。
     merchantIndex = []; merchantRowCount = 0; legacyMerchants = false; // 释放旧账号的所有联系显示名、名单行和计数。
     byId("merchant-legacy").hidden = true; // 未验证时不显示旧账号的目录提示。
@@ -487,6 +558,7 @@ function changed(next) {
 }
 
 function showError(value) {
+  if (value && expandedCatalog) setExpandedCatalog(false, false); // 让原工作台的错误提示显示在表格外层。
   byId("error").hidden = !value; // 没有错误时不占据操作空间。
   byId("error").textContent = value || ""; // 错误文本不作为网页内容执行。
 }
@@ -561,6 +633,47 @@ byId("recheck").addEventListener("click", () => { // 重新读取官方对接状
   save(); void command("recheck", { supplierKey: row.supplier.key, id: row.product.id }); // 结果由状态推送回写。
 });
 view.addEventListener("scroll", queueSave, { passive: true }); // 表格滚动后保留精确位置。
+window.addEventListener("scroll", () => {
+  const top = outerScroll.scrollTop;
+  const down = top > previousOuter;
+  previousOuter = top;
+  if (!expandedCatalog && !catalogMotion && down && outerAtEnd() && canExpandCatalog()) setExpandedCatalog(true);
+}, {passive:true}); // 外层向下滚到底时，表头和列表一起展开。
+view.addEventListener("scroll", () => {
+  const top = view.scrollTop;
+  const returnedToTop = previousInner > edgeTolerance && top <= edgeTolerance;
+  previousInner = top;
+  if (expandedCatalog && !catalogMotion && returnedToTop) setExpandedCatalog(false);
+}, {passive:true}); // 内层滚回顶端便恢复筛选区。
+window.addEventListener("wheel", event => {
+  if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return; // 保留浏览器缩放和表格横向滚动。
+  if (expandedCatalog && view.contains(event.target) && event.deltaY < 0 && view.scrollTop <= edgeTolerance) {
+    setExpandedCatalog(false); // 内层本来就在顶端时，向上滚仍可返回。
+  } else if (!expandedCatalog && !catalogMotion && event.deltaY > 0 && outerAtEnd() && canExpandCatalog() &&
+      (!view.contains(event.target) || view.scrollHeight - view.clientHeight - view.scrollTop <= edgeTolerance)) {
+    setExpandedCatalog(true); // 外层没有可滚距离时，向下越过列表边缘也能展开。
+  }
+}, {passive:true});
+returnToFilters.addEventListener("click", () => {
+  const query = byId("query");
+  setExpandedCatalog(false);
+  query.focus({preventScroll:true}); // 让键盘用户回到筛选输入框。
+  const revealQuery = () => query.scrollIntoView({block:"nearest"}); // 窄窗口需等动画恢复外层滚动，再露出筛选框。
+  if (catalogMotion) catalogMotion.addEventListener("finish", revealQuery, {once:true});
+  else revealQuery();
+});
+window.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || !expandedCatalog) return;
+  event.preventDefault();
+  returnToFilters.click(); // 用同一个入口结束表格展开。
+});
+document.addEventListener("focusin", event => {
+  if (expandedCatalog && !resultsPane.contains(event.target)) setExpandedCatalog(false, false); // Tab 移回筛选区时露出当前焦点。
+});
+window.addEventListener("resize", () => {
+  if (catalogMotion) catalogMotion.finish(); // 用新窗口尺寸直接落到目标状态。
+  if (expandedCatalog) alignExpandedCatalog();
+});
 for (const id of ["notes-open", "notes-open-header"]) byId(id).addEventListener("click", () => { // 两个入口都打开同一个独立的便签工作区。
   const notesWindow = window.open("", "linked-goods-notes", "popup,width=1200,height=820,resizable=yes,scrollbars=yes"); // 查找已打开的同名窗口，空地址不会重载正在编辑的内容。
   if (!notesWindow) { showError("未能打开备注窗口，请检查浏览器是否阻止弹出窗口。"); return; } // 弹窗被拦截时给出明确提示。

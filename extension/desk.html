@@ -61,17 +61,21 @@
         </div>
         <div class="resultshead"><h2 id="directory-title">商品目录</h2><span id="matches" role="status"></span><button type="button" id="reveal-matches" class="text" hidden>查看这些结果</button></div><!-- 商品与商家共用一个结果表、计数和分页。 -->
         <p id="merchant-legacy" hidden>部分旧目录尚缺商家显示名，可点击“全量更新”补齐。</p><!-- 只在按商家昵称搜索旧目录时提示。 -->
-        <div id="viewport" tabindex="0" aria-labelledby="directory-title">
-          <table><thead><tr>
-            <th scope="col">商家昵称</th><th scope="col">商品名称</th><th scope="col">我的成本价</th>
-            <th scope="col">状态 / 库存</th><th scope="col">对接状态</th>
-          </tr></thead><tbody id="rows"></tbody></table><!-- 一张商品占一行，保留同名独立商品。 -->
+        <div id="results-slot"><!-- 展开时保留原位置，以便恢复。 -->
+          <div id="results-pane">
+            <div id="viewport" tabindex="0" aria-labelledby="directory-title">
+              <table><thead><tr>
+                <th scope="col">商家昵称</th><th scope="col">商品名称</th><th scope="col">我的成本价</th>
+                <th scope="col">状态 / 库存</th><th scope="col">对接状态</th>
+              </tr></thead><tbody id="rows"></tbody></table><!-- 一张商品占一行，保留同名独立商品。 -->
+            </div>
+            <p id="empty" hidden></p><!-- 区分未读取、正在读取、无匹配及目录为空。 -->
+            <nav class="pages" aria-label="搜索结果分页">
+              <div><span id="range"></span><button id="catalog-return" type="button" hidden>返回筛选</button></div><!-- 展开时也能主动返回筛选条件。 -->
+              <div><button id="prev" aria-label="上一页结果">上一页</button><span id="page"></span><button id="next" aria-label="下一页结果">下一页</button></div>
+            </nav>
+          </div>
         </div>
-        <p id="empty" hidden></p><!-- 区分未读取、正在读取、无匹配及目录为空。 -->
-        <nav class="pages" aria-label="搜索结果分页">
-          <span id="range"></span><!-- 提示本页结果的序号区间。 -->
-          <div><button id="prev" aria-label="上一页结果">上一页</button><span id="page"></span><button id="next" aria-label="下一页结果">下一页</button></div>
-        </nav>
       </div>
     </section>
   </main>

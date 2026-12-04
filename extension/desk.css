@@ -47,7 +47,14 @@ input,select { height:39px; padding:6px 9px; font-size:14px; font-weight:400; co
 #merchant-legacy { color:#526655; font-size:12px; padding:0 clamp(12px,2vw,24px) 9px; } /* 旧名单缺少别名时才在结果表上方提示。 */
 .merchant-only .product-filter,.merchant-only th:not(:first-child) { display:none; } /* 商家名单只显示昵称列和商家级筛选。 */
 .merchant-only table { min-width:0; } .merchant-only th:first-child { width:100%; } /* 商家单列在小窗口也不需要横向滚动。 */
-#viewport { max-height:60vh; overflow:auto; overscroll-behavior-x:contain; overscroll-behavior-y:auto; scrollbar-gutter:stable; } /* 纵向滚到表格边缘后交给页面继续滚动，横向仍限制在表格内。 */
+#results-slot { --list-height:60vh; } /* 正常阅读区的高度也用于展开后的原位占位。 */
+#viewport { max-height:var(--list-height); overflow:auto; overscroll-behavior-x:contain; overscroll-behavior-y:auto; scrollbar-gutter:stable; } /* 普通模式保留向外层传递的纵向滚动。 */
+:root { scrollbar-gutter:stable; } /* 暂停外层滚动时保持表格列的横向位置。 */
+.catalog-expanded { overflow:hidden; } /* 展开时由列表独立滚动。 */
+.catalog-expanded #results-slot { height:calc(var(--list-height) + var(--pages-height)); } /* 页头和筛选区仍保留原来的滚动位置。 */
+.catalog-expanded #results-pane { position:fixed; top:0; bottom:0; left:var(--pane-left); width:var(--pane-width); z-index:3; display:flex; flex-direction:column; background:#fff; box-shadow:0 3px 18px #253b2520; contain:layout paint; } /* 同一张表格扩展到网页可见区域。 */
+.catalog-expanded #viewport { flex:1; min-height:0; max-height:none; overscroll-behavior-y:contain; } /* 五列表头随同表格置顶，保持列宽和横向滚动同步。 */
+.catalog-expanded .pages { flex:none; } /* 分页与返回按钮始终在结果区底部。 */
 table { width:100%; min-width:800px; border-spacing:0; table-layout:fixed; font-size:13px; } /* 五列在大屏完整展示，小屏保留横向滚动。 */
 th,td { text-align:left; vertical-align:middle; padding:10px 12px; overflow-wrap:anywhere; } /* 原始商家名和商品名不截断。 */
 th { position:sticky; top:0; z-index:1; background:#edf2ec; color:#435748; font-size:12px; font-weight:650; border-bottom:1px solid #cdd9cb; } /* 向下滚动时保留字段名。 */
@@ -63,4 +70,4 @@ td { border-bottom:1px solid #e7ece5; } tbody tr:hover { background:#f6f9f4; } /
 tr.picked td { background:#edf6e6; } tr.picked td:first-child { box-shadow:inset 3px 0 #548446; } /* 返回后标出上次操作附近的位置。 */
 #empty { color:#56675a; padding:24px; text-align:center; } /* 只有确实没有可见结果时才出现。 */
 .pages { min-height:54px; gap:8px; padding-block:9px; } .pages button { font-size:12px; padding:5px 9px; } /* 结果较多时可沿原顺序翻页。 */
-@media(max-width:650px){ main{padding:12px} .topbar{margin-bottom:16px} .filters{gap:6px 8px} #reset{margin-left:0} .commands{gap:4px} #viewport{max-height:55vh} } /* 小窗口继续提供独立表格滚动。 */
+@media(max-width:650px){ main{padding:12px} .topbar{margin-bottom:16px} .filters{gap:6px 8px} #reset{margin-left:0} .commands{gap:4px} #results-slot{--list-height:55vh} } /* 小窗口继续提供独立表格滚动。 */
