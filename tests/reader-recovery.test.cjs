@@ -1,0 +1,416 @@
+// 直接运行扩展脚本，所有网页、标签、时间与账号均由本地测试构造，不连接站点。
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const source = name => fs.readFileSync(path.join(__dirname, "../extension", name), "utf8");
+const directory = "https://wzyp.cn/merchant/my_parent/user"; // 只用来验证路由，不发起请求。
+const catalog = "https://wzyp.cn/merchant/my_parent/parent_goods?agent_key=test";
+const account = "测试账号";
+const list = { cmd:"directoryPage", account, page:6 };
+const shop = { cmd:"shop", account, shop:{ name:"测试商家", key:"/shop/sample", page:2 } };
+
+// 推进到下一次定时回调，每一步先让异步消息与微任务执行完。
+function clock() {
+  let now = 0, id = 0;
+  const timers = new Map();
+  const globals = {
+    Date:class extends Date { static now() { return now; } },
+    setTimeout(fn, ms) { timers.set(++id, {fn, at:now + ms}); return id; },
+    clearTimeout(key) { timers.delete(key); }
+  };
+  async function drive(task) {
+    let done = false;
+    task.then(() => {done = true;}, () => {done = true;}); // 先挂上失败回调，避免提前报告未处理拒绝。
+    for (let i = 0; i < 2000; i++) {
+      await new Promise(resolve => setImmediate(resolve));
+      if (done) return task;
+      const next = [...timers].sort((a,b) => a[1].at - b[1].at)[0];
+      assert.ok(next, "未完成的任务缺少唤醒机制");
+      timers.delete(next[0]); now = next[1].at; next[1].fn();
+    }
+    assert.fail("恢复次数或时间超过测试上限");
+  }
+  return { globals, drive, now:() => now };
+}
+
+// 1 号是来源页，2 号是工作台。只有本轮新建的临时页可以被刷新或关闭。
+function background() {
+  const time = clock(), events = [], retries = [], session = {};
+  const desk = "chrome-extension://test/desk.html";
+  const tabs = new Map([[1,{id:1,url:directory}],[2,{id:2,url:desk,windowId:1}]]);
+  let id = 2, onMessage, onRemoved;
+  const sim = { time, events, retries, tabs, busy:{}, answer:() => null };
+  const event = { addListener() {} };
+  function edit(op, tabId) {
+    assert.ok(tabId > 2, "不得修改来源页或工作台");
+    if (sim.busy[op] > 0) {
+      sim.busy[op]--;
+      throw new Error("Tabs cannot be edited right now (user may be dragging a tab).");
+    }
+    events.push(op);
+  }
+  const chrome = {
+    runtime:{ id:"test", getURL:() => desk, onConnect:event, onMessage:{addListener(fn) {onMessage = fn;}} },
+    storage:{session:{
+      async get(key) { return key ? {[key]:session[key]} : {...session}; },
+      async set(values) { Object.assign(session, values); },
+      async remove(keys) { for (const key of [keys].flat()) delete session[key]; }
+    }},
+    tabs:{
+      onRemoved:{addListener(fn) {onRemoved = fn;}}, onUpdated:event,
+      async get(key) { if (!tabs.has(key)) throw new Error("无此标签"); return {...tabs.get(key)}; },
+      async create(options) {
+        edit("create", id + 1); assert.equal(options.active, false);
+        const tab = {...options, id:++id, status:"complete", doc:1};
+        tabs.set(id,tab); sim.created?.(tab); return {...tab};
+      },
+      async reload(key) {
+        edit("reload", key);
+        const tab = tabs.get(key);
+        if (sim.reload) sim.reload(tab); else tab.doc++; // 默认同地址产生新文档。
+      },
+      async update(key, options) { edit("update",key); Object.assign(tabs.get(key), options); },
+      async remove(key) { edit("remove",key); tabs.delete(key); onRemoved(key); }
+    },
+    scripting:{async executeScript({target,files,args}) {
+      const tab = tabs.get(target.tabId);
+      if (files) return [{}]; // 适配器单独测试，这里模拟浏览器的跨文档回执。
+      if (!args) return [{documentId:String(tab.doc)}];
+      const [cmd,arg] = args;
+      events.push(cmd);
+      const pulse = (tabId=tab.id, readId=arg.readId) => onMessage({type:"goods-read-progress",readId},
+        {id:"test",frameId:0,tab:{id:tabId},url:tab.url}, () => {});
+      const value = await sim.answer(cmd, arg, tab, pulse);
+      if (value === "lost") return []; // 导航时浏览器可能不返回脚本结果。
+      if (value instanceof Error) return [{result:{ok:false,error:value.message}}];
+      if (cmd === "enter") tab.url = catalog;
+      return [{result:{ok:true,value:value ?? (cmd === "account" ? account : "已完成")}}];
+    }}
+  };
+  const ctx = vm.createContext({chrome, crypto, URL, ...time.globals, importScripts() {}});
+  vm.runInContext(source("background.js"),ctx);
+  ctx.notify = message => { retries.push(message); sim.notify?.(message); };
+  vm.runInContext('sourceToDesk.set(1,2); deskToSource.set(2,1); desks.set(2,{postMessage:notify})',ctx);
+  sim.request = message => new Promise(resolve => onMessage(message,{id:"test",frameId:0,tab:{id:2},url:desk},resolve));
+  sim.read = data => ctx.readGoods(2,data);
+  sim.cancel = () => ctx.closeReader(2);
+  sim.count = name => events.filter(value => value === name).length;
+  sim.run = data => time.drive(sim.read(data));
+  sim.chrome = chrome;
+  return sim;
+}
+
+test("名单第 6 页丢失回执，只刷新临时页，旧文档未替换时不读旧行", async () => {
+  const sim = background();
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd !== "directoryPage") return;
+    assert.equal(arg.page,6);
+    if (sim.count(cmd) === 1) return "lost";
+    assert.equal(tab.doc,2);
+  };
+  sim.reload = tab => sim.time.globals.setTimeout(() => tab.doc++, 500); // 旧表仍短暂停留。
+  assert.equal(await sim.run(list),"已完成");
+  assert.equal(sim.count("reload"),1);
+  assert.equal(sim.count("directoryPage"),2);
+  assert.equal(sim.retries.length,1);
+});
+
+test("商品表第一次网络错误直接刷新原表，第二次失败重新从商家名单进入", async () => {
+  const sim = background();
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd !== "catalog") return;
+    assert.equal(arg.url,catalog); assert.equal(tab.url,catalog);
+    if (sim.count(cmd) < 3) return new Error("读取页网络请求失败。");
+  };
+  assert.equal(await sim.run(shop),"已完成");
+  assert.equal(sim.count("reload"),1); assert.equal(sim.count("create"),2);
+  assert.equal(sim.count("enter"),2); assert.equal(sim.count("catalog"),3);
+  assert.equal(sim.tabs.size,3); // 最多保留一个本通道的私有页。
+});
+
+test("持续故障最多重读两次，最终保留缺项并回收专用页", async () => {
+  const sim = background();
+  sim.answer = cmd => cmd === "directoryPage" ? new Error("读取页表格持续加载超过 10 秒。") : null;
+  await assert.rejects(sim.run(list),/持续加载/);
+  assert.equal(sim.count("directoryPage"),3); assert.equal(sim.tabs.size,2);
+  assert.deepEqual(sim.retries.map(item => item.attempt),[1,2]);
+});
+
+test("浏览器拖动标签时，延迟重试创建、刷新、切换与关闭，不重复读取成功项", async () => {
+  const sim = background();
+  sim.busy = {create:2, reload:2, update:1, remove:2};
+  sim.answer = cmd => cmd === "catalog" && sim.count(cmd) === 1 ? "lost" : null;
+  await sim.run(shop); await sim.run(shop); await sim.time.drive(sim.cancel());
+  for (const op of ["create","reload","update","remove"]) assert.equal(sim.count(op),1);
+  assert.equal(sim.retries.length,1); assert.equal(sim.tabs.size,2);
+});
+
+test("首屏导航卡住时在新页恢复，不重复使用半载入的文档", async () => {
+  const sim = background();
+  sim.created = tab => { if (tab.id === 3) tab.status = "loading"; };
+  await sim.run(list);
+  assert.equal(sim.count("create"),2); assert.equal(sim.count("directoryPage"),1);
+});
+
+test("无进度脚本有时限，其他标签或旧调用的进度不会续期", async () => {
+  const sim = background();
+  sim.answer = (cmd,arg,tab,pulse) => {
+    if (cmd !== "catalog" || sim.count(cmd) > 1) return;
+    sim.time.globals.setTimeout(() => {pulse(1);pulse(tab.id,"过期");},18000);
+    return new Promise(() => {}); // 模拟渲染进程无响应。
+  };
+  await sim.run(shop);
+  assert.ok(sim.time.now() >= 21000 && sim.time.now() < 24000);
+  assert.equal(sim.count("create"),2);
+});
+
+test("连续有有效分页进度时允许长耗时整店读取", async () => {
+  const sim = background();
+  sim.answer = (cmd,arg,tab,pulse) => {
+    if (cmd !== "catalog") return;
+    for (const ms of [14000,28000,42000]) sim.time.globals.setTimeout(() => pulse(), ms);
+    return new Promise(resolve => sim.time.globals.setTimeout(() => resolve("整店完整"),55000));
+  };
+  assert.equal(await sim.run(shop),"整店完整");
+  assert.equal(sim.retries.length,0);
+});
+
+test("真人验证、限流和登录变更不重读", async () => {
+  for (const reason of ["平台要求真人验证","平台提示请求过于频繁，请稍后再继续读取。","登录已失效","绑定账号已改变","官方页面已跳转，请检查链动小铺登录状态。"]) {
+    const sim = background();
+    sim.answer = cmd => cmd === "directoryPage" ? new Error(reason) : null;
+    await assert.rejects(sim.run(list),error => error.message === reason);
+    assert.equal(sim.retries.length,0); assert.equal(sim.tabs.size,2);
+  }
+});
+
+test("等待无响应脚本期间主动停止，立即结束并回收", async () => {
+  const sim = background();
+  sim.answer = cmd => {
+    if (cmd !== "catalog") return;
+    sim.time.globals.setTimeout(() => sim.cancel(),400);
+    return new Promise(() => {});
+  };
+  await assert.rejects(sim.run(shop),/已停止/);
+  assert.equal(sim.time.now(),400); assert.equal(sim.tabs.size,2); assert.equal(sim.retries.length,0);
+});
+
+test("退避期间出现验证或切换账号，禁止重新加载原页", async () => {
+  for (const reason of ["平台要求真人验证","绑定账号已改变，请重新绑定后更新。","平台提示请求过于频繁，请稍后再继续读取。"]) {
+    const sim = background();
+    sim.answer = cmd => {
+      if (cmd === "directoryPage") return new Error("读取页网络请求失败。");
+      if (cmd === "verification") return new Error(reason);
+    };
+    await assert.rejects(sim.run(list),error => error.message === reason);
+    assert.equal(sim.count("reload"),0); assert.equal(sim.count("create"),1);
+  }
+});
+
+test("重读等待期间用户手动关闭临时页，不重新打开", async () => {
+  const sim = background();
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd !== "catalog") return;
+    sim.time.globals.setTimeout(() => sim.chrome.tabs.remove(tab.id),200);
+    return "lost";
+  };
+  await assert.rejects(sim.run(shop),/已停止/);
+  assert.equal(sim.time.now(),200); assert.equal(sim.count("create"),1); assert.equal(sim.count("reload"),0);
+});
+
+test("交付前来源刷新或失去响应，保留原页且不重读商家", async () => {
+  for (const answer of ["lost",new Promise(() => {})]) {
+    const sim = background();
+    sim.answer = cmd => cmd === "account" && sim.count("account") > 1 ? answer : null;
+    await assert.rejects(sim.run(shop),/官方页面已刷新|来源页长时间没有响应/);
+    assert.equal(sim.count("catalog"),1); assert.equal(sim.retries.length,0);
+    assert.equal(sim.tabs.size,2);
+  }
+});
+
+test("标签持续被占用时有限退出，提示可继续读取", async () => {
+  const sim = background(); sim.busy.create = 100;
+  await assert.rejects(sim.run(shop),/暂时无法操作标签页/);
+  assert.equal(sim.busy.create,94); assert.equal(sim.tabs.size,2);
+});
+
+test("关闭时标签暂时不可编辑，恢复后先释放旧文档再启动新任务", async () => {
+  const sim = background();
+  await sim.run(shop);
+  sim.busy.remove = 6; // 覆盖一次完整重试窗口。
+  await sim.time.drive(sim.cancel());
+  assert.equal(sim.tabs.size,3);
+  await sim.run(shop);
+  assert.equal(sim.count("remove"),1); assert.equal(sim.count("create"),2);
+  await sim.time.drive(sim.cancel()); assert.equal(sim.tabs.size,2);
+});
+
+test("读取完成时发现账号变化，不把刚采集的内容交给另一个账号", async () => {
+  const sim = background();
+  sim.answer = cmd => cmd === "account" && sim.count(cmd) > 1 ? "另一个测试账号" : null;
+  await assert.rejects(sim.run(shop),/账号已变化/);
+  assert.equal(sim.count("catalog"),1); assert.equal(sim.retries.length,0); assert.equal(sim.tabs.size,2);
+});
+
+// 构造有明确总数的空名单，并允许测试在其上覆盖加载层或错误提示。
+function adapter() {
+  const time = clock(), messages = [], page = {account, notices:[], loading:false, time, messages};
+  const visible = {isConnected:true, getClientRects:() => [1], closest:() => null, querySelector:() => null};
+  const table = {
+    ...visible, rows:[{cells:["货源商昵称","操作"].map(textContent => ({tagName:"TH",textContent}))}], tBodies:[],
+    querySelectorAll(selector) {
+      if (selector.includes(".arco-spin-loading") && page.loading) return [visible];
+      if (selector.includes(".arco-empty")) return [visible];
+      if (selector === ".arco-pagination-total") return [{...visible,textContent:"共 0 条"}];
+      return [];
+    }
+  };
+  const document = { querySelectorAll(selector) {
+    if (selector === ".index_headerShopName") return page.account ? [{...visible,textContent:page.account}] : [];
+    if (selector.includes(".arco-message-error")) return page.notices.map(node => ({...visible,...node}));
+    if (selector === "table.arco-table-element") return [table];
+    return [];
+  }};
+  const ctx = vm.createContext({ ...time.globals, document, URL, location:new URL(directory),
+    chrome:{runtime:{async sendMessage(message) { messages.push(message); }}},
+    MutationObserver:class { observe() {} disconnect() {} takeRecords() {return [];} },
+    getComputedStyle:() => ({visibility:"visible"})
+  });
+  vm.runInContext(source("adapter.js"),ctx);
+  page.read = () => time.drive(ctx.GoodsAdapter.run("directoryPage",{page:1,account,readId:"test"}));
+  page.owner = () => time.drive(ctx.GoodsAdapter.run("account",{}));
+  return page;
+}
+
+test("加载中出现网络错误立即拒收，不把加载层下面的空态当成完整名单", async () => {
+  const page = adapter(); page.loading = true;
+  page.time.globals.setTimeout(() => {page.notices = [{textContent:"网络请求失败"}];}, 520);
+  await assert.rejects(page.read(),/网络请求失败/);
+  assert.ok(page.time.now() < 1000); assert.equal(page.messages.length,1);
+});
+
+test("转圈超过十秒触发恢复，正常加载成功后确认零条和页面进度", async () => {
+  const page = adapter(); page.loading = true;
+  await assert.rejects(page.read(),/持续加载/);
+  assert.ok(page.time.now() >= 10000 && page.time.now() < 10500);
+  page.time.globals.setTimeout(() => {page.loading = false;}, 2000);
+  assert.equal((await page.read()).shops.length,0);
+  assert.equal(page.messages.length,3); // 首次只有顶栏，第二次顶栏和完整表格各有一次进度。
+});
+
+test("表内文字、不可见提示及用户的来源页不会触发网络恢复", async () => {
+  const page = adapter();
+  page.notices = [{textContent:"网络错误",closest:() => ({})},{textContent:"请求超时",isConnected:false}];
+  assert.equal((await page.read()).declared,0);
+  page.notices = [{textContent:"网络请求失败"}]; assert.equal(await page.owner(),account);
+});
+
+test("网络提示不能覆盖限流、登录失效或账号不一致", async () => {
+  const page = adapter(); page.notices = [{textContent:"网络请求失败"},{textContent:"请求太频繁"}];
+  await assert.rejects(page.read(),/频繁/);
+  page.notices.push({textContent:"请重新登录"}); await assert.rejects(page.read(),/登录已失效/);
+  page.account = "另一个测试账号"; await assert.rejects(page.read(),/账号已改变/);
+});
+
+test("后台顶栏未载入和来源账号缺失分别处理", async () => {
+  const page = adapter(); page.account = "";
+  await assert.rejects(page.read(),/读取页店铺顶栏加载超时/);
+  await assert.rejects(page.owner(),/读取不到当前登录店铺/);
+});
+
+// 让真实控制器与后台按扩展消息协议交互。缓存用内存快照替代，方便检查每一项写入。
+async function workbench() {
+  const sim = background(), states = [], saved = [];
+  let snapshot = null;
+  const cache = {
+    async load() { return structuredClone(snapshot); },
+    async begin(name,run,shops,started,directory) { snapshot = structuredClone({run,shops,started,directory}); },
+    async appendDirectoryPage(name,run,shops,directory) {
+      snapshot.shops.push(...structuredClone(shops)); snapshot.directory = structuredClone(directory);
+    },
+    async saveShop(name,run,record) {
+      const index = snapshot.shops.findIndex(item => item.key === record.key);
+      assert.ok(index >= 0); saved.push(record); snapshot.shops[index] = structuredClone(record);
+      return record;
+    }
+  };
+  const connect = () => ({onMessage:{addListener(fn) {sim.notify = fn;}},onDisconnect:{addListener() {}}});
+  const ctx = vm.createContext({
+    ...cache, ...sim.time.globals, crypto, URL, window:{addEventListener() {}}, document:{addEventListener() {}},
+    navigator:{locks:{async request(name,options,run) { await Promise.resolve(); return run({name}); }}},
+    chrome:{runtime:{connect,sendMessage:sim.request}}
+  });
+  // 用上面的缓存接口代替模块导入，保留完整的扫描、续读、校验和状态发布逻辑。
+  vm.runInContext(source("controller.js").replace(/^import .*cache\.js.*$/m,"").replace(/^export /gm,""),ctx);
+  await ctx.init(state => states.push(structuredClone(state)));
+  await ctx.execute("enable");
+  sim.scan = cmd => sim.time.drive(ctx.execute(cmd));
+  sim.states = states; sim.saved = saved;
+  return sim;
+}
+
+test("九页并发，单店故障不阻塞其他页，恢复后每家只提交一次", async () => {
+  const sim = await workbench();
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd === "directoryPage") {
+      const page = arg.page;
+      return {account,page,total:9,declared:9,shops:[{key:"/shop/test"+page,name:"样例"+page,page}]};
+    }
+    if (cmd === "enter") tab.page = arg.shop.page;
+    if (cmd === "catalog") {
+      if (tab.page === 2 && tab.doc === 1) return new Error("读取页网络请求失败。");
+      return {products:[],omitted:0,observed:0};
+    }
+  };
+  await sim.scan("start");
+  assert.equal(sim.saved.length,9); assert.equal(new Set(sim.saved.map(item => item.key)).size,9);
+  assert.equal(sim.saved.at(-1).page,2); // 故障页退避期间其他页已先写入。
+  assert.ok(sim.states.some(s => s.status.includes("网络请求失败，正在自动重读第 2 页") && s.suppliers.some(item => item.complete)));
+  assert.match(sim.states.at(-1).status,/自动重读 1 次，恢复 1 项/);
+  assert.equal(sim.tabs.size,2);
+});
+
+test("名单一页持续失败后保留已完成商家，继续读取只补缺页", async () => {
+  const sim = await workbench();
+  let fail = true;
+  sim.answer = (cmd,arg) => {
+    if (cmd === "directoryPage") {
+      const page = arg.page;
+      if (page === 2 && fail) return "lost";
+      return {account,page,total:3,declared:3,shops:[{key:"/shop/test"+page,name:"样例"+page,page}]};
+    }
+    if (cmd === "catalog") return {products:[],omitted:0,observed:0};
+  };
+  await sim.scan("start");
+  assert.equal(sim.states.at(-1).directoryComplete,false);
+  assert.match(sim.states.at(-1).status,/名单第 2 页未确认/);
+  assert.deepEqual(sim.saved.map(item => item.page),[1,3]);
+  fail = false;
+  await sim.scan("resume");
+  assert.deepEqual(sim.saved.map(item => item.page),[1,3,2]);
+  assert.equal(sim.states.at(-1).directoryComplete,true); assert.equal(sim.tabs.size,2);
+});
+
+test("同页第一家持续失败，不跳过后一家，续读时仅重试失败商家", async () => {
+  const sim = await workbench();
+  let fail = true;
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd === "directoryPage") {
+      const shops = [1,2].map(i => ({key:"/shop/test"+i,name:"样例"+i,page:1}));
+      return {account,page:1,total:1,declared:2,shops};
+    }
+    if (cmd === "enter") tab.first = arg.shop.key.endsWith("1");
+    if (cmd === "catalog") {
+      if (tab.first && fail) return new Error("读取页网络请求失败。");
+      return {products:[],omitted:0,observed:0};
+    }
+  };
+  await sim.scan("start");
+  assert.deepEqual(sim.saved.map(item => item.complete),[false,true]);
+  assert.match(sim.states.at(-1).status,/还有 1 家待续读/);
+  fail = false; await sim.scan("resume");
+  assert.deepEqual(sim.saved.map(item => item.key),["/shop/test1","/shop/test2","/shop/test1"]);
+  assert.equal(sim.states.at(-1).suppliers.every(item => item.complete),true);
+});
