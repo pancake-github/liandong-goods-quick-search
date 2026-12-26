@@ -5,6 +5,10 @@ const goodsDirectory = goodsOrigin + "/merchant/my_parent/user"; // 绑定和读
 const goodsCatalogPath = "/merchant/my_parent/parent_goods"; // 真实按钮进入的企业商品目录。
 const deskURL = chrome.runtime.getURL("desk.html"); // 只允许扩展自己的工作台发起业务消息。
 const reading = new Map(); // 一个名单专用标签和按名单页分配的商品标签各自只执行一个读取任务。
+const refreshDelay = 8000; // 明确网络故障或持续转圈后，先等八秒，不立即重进名单。
+const lastRefresh = new Map(); // 每个工作台本轮上次自动刷新的时间，防止多页扎堆刷新。
+const networkFailure = "读取页网络请求失败。", spinning = "读取页表格持续转圈。"; // 只接受读表脚本的固定提示。
+const stopOnFault = "多个页面接连异常或刷新后仍未恢复，本轮已停止。请等网站恢复后再继续读取。";
 const acting = new Set(); // 防止同一工作台重复触发对接或联系。
 const lifecycles = new Map(); // 串行化创建或回收同一读取页，耗时扫描不占据这把锁。
 const closing = new Map(); // 回收过程进行中时，不允许旧任务再次打开标签页。
@@ -152,8 +156,12 @@ async function invoke(tabId, cmd, arg) {
     },
     args: [cmd, arg]
   });
-  const packet = results[0]?.result; // 顶层唯一结果应具有明确的成功或失败状态。
-  if (!packet?.ok) throw new Error(packet?.error || "官方页面已刷新或关闭，未取得该次操作的结果。");
+  const packet = results?.[0]?.result; // 顶层唯一结果应具有明确的成功或失败状态。
+  if (!packet?.ok) {
+    const error = new Error(packet?.error || "官方页面已刷新或关闭，未取得该次操作的结果。");
+    error.documentId = results?.[0]?.documentId; // 延迟期间若用户自己刷新了页面，就不再重复刷新。
+    throw error;
+  }
   return packet.value;
 }
 
@@ -162,7 +170,7 @@ async function ownerAccount(owner, expected) {
   if (!promise) {
     promise = (async () => {
       const source = await ownerTab(owner); // 仅在已绑定的官方商家列表读取账号。
-      return await invoke(source.id, "account", {});
+      return await invoke(source.id, "account", {sourceCheck:!!expected}); // 读取前只核对来源页已有提示，单独绑定时仍可查看本地目录。
     })();
     accountReads.set(owner, promise);
     const done = () => { if (accountReads.get(owner) === promise) accountReads.delete(owner); };
@@ -188,7 +196,8 @@ async function dropTab(tabId) {
 
 function closeReader(owner) {
   cancelEpoch.set(owner, (cancelEpoch.get(owner) || 0) + 1); // 包括正在验证来源、尚未创建读取页的旧请求。
-  for (const job of reading.values()) if (job.owner === owner) job.cancelled = true; // 同步撤销名单和各页队列，包含尚未创建标签的任务。
+  for (const job of reading.values()) if (job.owner === owner) cancelJob(job); // 同步撤销各页队列和正在计时的延迟刷新。
+  lastRefresh.delete(owner); // 不在磁盘保存本轮的刷新记录。
   if (closing.has(owner)) return closing.get(owner); // 重复的收起或取消合并到第一次回收。
   const done = lifecycle(owner, async () => {
     const records = await readerRecords(owner); // 读取此工作台完整的标签登记，不依赖当前内存里的任务数。
@@ -206,6 +215,11 @@ function closeReader(owner) {
 
 function activeJob(job) {
   if (job?.cancelled) throw new Error("本次读取已停止。"); // 典型原因是取消、收起面板或宿主已关闭。
+}
+
+function cancelJob(job) {
+  job.cancelled = true; // 已取消的任务不能刷新、重开或返回迟到的结果。
+  job.wake?.(); // 不让停止按钮等满八秒。
 }
 
 function releaseLane(owner, lane) {
@@ -266,8 +280,10 @@ async function waitPage(tabId, kind, job, catalogURL, previousDocument) {
         (!previousDocument || (await documentID(tabId).catch(() => previousDocument)) !== previousDocument)) return tab.url;
       if (tab.url && tab.url !== "about:blank" && !actual) throw new Error("官方页面已跳转，请检查链动小铺登录状态。");
       if (job?.cmd === "shop" && kind === "catalog" && actual?.kind === "directory" && Date.now() >= nextVerificationCheck) {
-        try { await invoke(tabId, "verification", {}); } // 站点可能拦住“查看商品”的导航并在仍可见的原表上显示真人验证。
-        catch (error) { if (requiresHumanVerification(error)) throw error; } // 文档恰好离开时继续等浏览器回报实际地址。
+        try { await invoke(tabId, "verification", {reader:true}); } // 若“查看商品”未能导航，检查当前页的实际提示。
+        catch (error) {
+          if (requiresHumanVerification(error) || error.message === networkFailure || /本轮已停止|登录已失效|showing error page/i.test(error.message)) throw error;
+        } // 文档正常离开时仍由浏览器回报实际地址。
         nextVerificationCheck = Date.now() + 2000; // 仅读取此文档已有提示，正常导航不触发新的页面请求。
       }
     }
@@ -307,11 +323,44 @@ function requiresHumanVerification(error) {
   return /^平台要求真人验证(?:$|[。！：:])/.test(error?.message || ""); // 与页面适配器的明确提示匹配，商品标题不作为停止依据。
 }
 
-function recoverablePageError(error) {
-  const message = error?.message || ""; // 平台身份、取消和频率限制均不能视作一次普通翻页失败。
-  if (requiresHumanVerification(error)) return false; // 需要用户完成验证时不重读该页、不重新打开商家入口。
-  if (/429|too many requests|rate[ -]?limit|限流|频繁|频率限制|账号已|登录已失效|已退出|已跳转|已停止|已取消|已关闭/i.test(message)) return false;
-  return /分页|页码|第\s*\d+\s*页|表格|列表|名单页|当前页/.test(message); // 旧提示里的“请检查登录或重试”是建议，不能用作退出登录的证据。
+function waitingReaders(owner) {
+  return [...reading.values()].filter(job => job.owner === owner && job.hold); // 只暂停同一工作台的新请求，已完成的结果照常保存。
+}
+
+async function waitAndCheck(job, error, account, catalogURL, expected) {
+  const {owner, tabId} = job; // 只核对原先负责该名单页或商家的私有标签。
+  if (error.message === networkFailure && waitingReaders(owner).some(other => other !== job && other.network)) {
+    throw new Error(stopOnFault); // 两页同时提示网络失败，停止本轮，不逐页刷新试探。
+  }
+  job.network = error.message === networkFailure; // 仅转圈时允许多个页面在等待期间自行恢复。
+  await new Promise(resolve => {
+    const timer = setTimeout(wake, refreshDelay); // 等待期间不发网络探测，也不抢占标签操作队列。
+    function wake() { clearTimeout(timer); job.wake = null; resolve(); } // 手动停止或关闭标签时取消定时器。
+    job.wake = wake;
+  });
+  activeJob(job);
+  await ownerAccount(owner, account); // 核对来源页当前账号，绝不刷新来源页。
+  activeJob(job);
+  const target = catalogURL ? "catalog" : "directory"; // 不重建标签，也不从商品表重新绕回名单。
+  async function checkTab() {
+    const tab = await chrome.tabs.get(tabId); // 等待期间标签可能已经被关闭、切换或手动刷新。
+    activeJob(job);
+    const actual = route(tab.url);
+    if (tab.openerTabId !== owner || tab.pendingUrl || tab.status !== "complete" || actual?.kind !== target ||
+        (catalogURL && actual.key !== route(catalogURL)?.key)) throw new Error("读取页位置已改变，本轮已停止。");
+  }
+  await checkTab(); // 复检前只接受原任务的临时页。
+  const ready = await invoke(tabId, "verification", {reader:true, recheck:true, account, expected, url:catalogURL, failedNetwork:job.network});
+  activeJob(job);
+  if (ready === true) return; // 恢复后在同一文档继续原有的完整性核验，无须刷新。
+  const current = await documentID(tabId); // 只能刷新当初报错的同一个文档。
+  if (!current || !error.documentId || current !== error.documentId) throw new Error("读取页已变化，本轮已停止，未重复刷新。");
+  await checkTab(); // 下达刷新指令前再次确认位置和归属。
+  const now = Date.now();
+  if (now - (lastRefresh.get(owner) ?? -Infinity) < 60000) throw new Error(stopOnFault); // 本轮所有页面共享一分钟最多一次自动刷新。
+  lastRefresh.set(owner, now); // 下一页同时到达也无法重复发起刷新。
+  await chrome.tabs.reload(tabId); // 只刷新一次，无重建、无第二次自动重试。
+  await waitPage(tabId, target, job, catalogURL, current); // 必须确认刷新产生了新文档才能读表。
 }
 
 async function readGoods(owner, data) {
@@ -325,9 +374,14 @@ async function readGoods(owner, data) {
   const key = readerKey(owner, lane);
   if (closing.has(owner) || reading.has(key)) throw new Error("这一页的读取尚未结束，请稍后再试。");
   const job = { owner, cmd, cancelled: false, tabId: null };
-  let discardTab = false; // 两次均未核实的读取页不复用于后续任务。
+  let catalogURL = null; // 仅记住这次通过官方入口到达的商品表。
   reading.set(key, job); // 在首次等待前占用此槽，防止两次请求把同一个标签导航到不同商家。
   try {
+    while (waitingReaders(owner).length) { // 当前等待期间可能又有其他在途页面报告异常。
+      await Promise.all(waitingReaders(owner).map(other => other.hold)); // 只等待已有处理，不额外发起网络请求。
+      activeJob(job); // 手动停止后不重新排队。
+    }
+    activeJob(job);
     await ownerAccount(owner, account); // 检测工作台是否仍绑定在同一登录账号。
     const parent = await chrome.tabs.get(owner); // 专用读取页的 opener 是独立工作台，窗口与它保持一致。
     const { tab, created } = await acquireReader(owner, parent.windowId, key, job);
@@ -335,34 +389,40 @@ async function readGoods(owner, data) {
     if (created) await waitPage(tab.id, "directory", job); // 新建标签已由浏览器发起一次导航，不能再派第二次。
     else await openDirectoryReader(tab.id, job, cmd === "directory" || (cmd === "directoryPage" && page === 1)); // 名单逐页前进时保留当前文档和已核实页。
     activeJob(job);
-    async function readSelection() {
+    async function readSelection(rechecking = false) {
       activeJob(job); // 每次尝试都核验取消状态。
       if (cmd === "directory") return invoke(tab.id, "directory", { account }); // 保留整份名单的兼容入口。
-      if (cmd === "directoryPage") return invoke(tab.id, "directoryPage", { account, page }); // 正常逐页提交已核实的商家行。
-      await invoke(tab.id, "enter", { account, shop }); // 通过原商家行进入商品列表；此入口不会办理对接。
-      const url = await waitPage(tab.id, "catalog", job);
+      if (cmd === "directoryPage") return invoke(tab.id, "directoryPage", { account, page, reader:true, rechecking }); // 按原页码核对名单。
+      if (!catalogURL) {
+        await invoke(tab.id, "enter", { account, shop, reader:true, rechecking }); // 只有还在名单时才需要从商家行进入。
+        catalogURL = await waitPage(tab.id, "catalog", job); // 已进入的商品表发生错误时保留原地址。
+      }
       activeJob(job);
-      return invoke(tab.id, "catalog", { account, url, expected: shop.expected }); // 只读取官方可见的同店商品分页。
+      return invoke(tab.id, "catalog", { account, url:catalogURL, expected:shop.expected, reader:true, rechecking }); // 保留原有整店核验。
     }
     let value;
     try { value = await readSelection(); }
     catch (error) {
       activeJob(job); // 手动停止不触发读页恢复。
-      if (cmd === "directory" || !recoverablePageError(error)) throw error;
-      await ownerAccount(owner, account); // 核实仍是原账号，再从干净的官方名单重进这一页或这一家。
-      await openDirectoryReader(tab.id, job, true); // 只刷新这一条读通道，不动用户正在看的页面。
-      try { value = await readSelection(); }
-      catch (retryError) { discardTab = true; throw retryError; } // 每项最多一次自动重读；持久失败由工作台具体标注待补。
+      if (cmd === "directory" || ![networkFailure, spinning].includes(error.message)) throw error; // 普通列表校验失败保留缺项，不立即重进。
+      job.hold = (async () => {
+        await waitAndCheck(job, error, account, catalogURL, shop?.expected); // 网络提示消失并恢复时跳过刷新。
+        return readSelection(true); // 只重读一次，不能递归重试。
+      })().catch(failure => {
+        if (requiresHumanVerification(failure) || /已停止|登录(?:状态)?已|未登录|账号已|登录店铺已|频繁|限流|429/u.test(failure.message)) throw failure;
+        throw new Error(stopOnFault); // 二次失败不再切换到下一家反复请求。
+      });
+      try { value = await job.hold; } finally { job.hold = null; } // 一次处理结束后释放其他等待队列。
     }
     activeJob(job);
     await ownerAccount(owner, account); // 不把刚才采集的内容传到已经换号的工作台。
     activeJob(job);
     return value;
+  } catch (error) {
+    if (/^Frame with ID 0 is showing error page\.?$/iu.test(error.message)) throw new Error("浏览器显示错误页，本轮已停止。请等网站恢复后再继续读取。");
+    throw error; // 保留原来的账号与人工验证处理。
   } finally {
-    if (reading.get(key) === job) {
-      reading.delete(key); // 旧任务迟到时，不能释放已经被新任务使用的槽位。
-      if (discardTab && !closing.has(owner)) await releaseLane(owner, lane); // 下一项读取将使用新的专属文档。
-    }
+    if (reading.get(key) === job) reading.delete(key); // 旧任务迟到时，不能释放新任务使用的槽位。
   }
 }
 
@@ -489,7 +549,7 @@ chrome.runtime.onConnect.addListener(port => {
 });
 
 chrome.tabs.onRemoved.addListener(tabId => {
-  for (const job of reading.values()) if (job.tabId === tabId) job.cancelled = true; // 用户关闭正在使用的读取页时终止任务。
+  for (const job of reading.values()) if (job.tabId === tabId) cancelJob(job); // 用户关闭临时页同时取消延迟刷新。
   bindingsReady.then(() => {
     const source = deskToSource.get(tabId) ?? tabId, desk = sourceToDesk.get(source); // 只处理会话内已经登记的真实绑定。
     if (desk !== undefined) return sourceQueue(source, () => detach(source, desk, tabId === source));

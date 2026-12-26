@@ -16,6 +16,39 @@
     .map(name => `#${name}, .${name}, [aria-label="${name}"]`).join(", "); // 只接受平台验证容器的已知标识。
   const verificationRoots = new Set(); // 普通列表绝大多数时候为空，不在每行或每次翻页时搜索整页文案。
   let verificationObserver;
+  const noticeSelector = '.arco-message-error, .arco-notification-error, .arco-alert-error, .arco-message-warning, .arco-notification-warning, [role="alert"]'; // 只识别官网通知区域。
+  const networkFailure = "读取页网络请求失败。"; // 固定消息供后台判断，不回传网页上的原始提示。
+  const spinning = "读取页表格持续转圈。"; // 短暂加载仍由原来的稳定性检查处理。
+  let pause = null; // 仅在当前临时文档内保留等待期间的提示。
+
+  function networkNotice() {
+    const notices = Array.from(document.querySelectorAll(noticeSelector)) // 不用商家昵称或商品名判断网络状态。
+      .filter(node => visible(node) && !node.closest("table, [hidden], [aria-hidden='true']") && !node.querySelector("table"))
+      .map(clean).join("\n"); // 忽略已隐藏的旧提示和包含表格的整页容器。
+    if (/登录(?:状态)?已(?:失效|过期)|请重新登录|未登录|登录超时|已退出登录/u.test(notices)) throw new Error("登录已失效，请重新绑定。");
+    if (/\b(?:403|429)\b|too many requests|rate[ -]?limit|访问受限|被拦截|限制访问|限流|频繁|频率限制|(?:访问|操作|请求).{0,8}(?:过快|太快)/iu.test(notices) ||
+        /^(?:403\b|429\b|too many requests|访问受限|访问被拦截|操作频繁)/iu.test(document.title || "")) {
+      throw new Error("平台提示访问受限，本轮已停止。请等限制解除后再继续读取。"); // 即使同时有普通网络错误也不自动刷新。
+    }
+    return /网络(?:连接|请求)?(?:失败|错误|异常|超时|中断)|请求超时|连接超时|network\s*error|failed to fetch/iu.test(notices); // 仅明确网络故障可触发延迟刷新。
+  }
+
+  function readFault(message) {
+    pause?.stop(); // 不在同一标签叠加监听。
+    const oldRows = new WeakSet(document.querySelectorAll("table.arco-table-element tbody tr")); // 不保存商品内容，只识别报错时已经显示的旧行。
+    const record = {oldRows, network:message === networkFailure}; // 转圈期间也可能先后出现普通故障和限流。
+    const observer = new MutationObserver(() => {
+      try {
+        assertNoVerification(); // 等待中曾要求真人验证也不再刷新。
+        if (networkNotice()) record.network = true; // 在错误提示自行消失后仍保留本次故障标记。
+      } catch (error) { record.blocked = error; record.stop(); } // 曾显示限流或账号失效时，即使复检时已消失也要停。
+    });
+    const timer = setTimeout(() => observer.disconnect(), 20000); // 后台关闭或重载导致收不到复检时也能自行清理。
+    record.stop = () => { clearTimeout(timer); observer.disconnect(); };
+    observer.observe(document.documentElement, {subtree:true, childList:true, characterData:true}); // 仅监听本地变化，不轮询站点。
+    pause = record;
+    return new Error(message); // 定时和是否刷新由后台统一决定。
+  }
 
   function trackVerification(records) {
     for (const change of records) {
@@ -91,6 +124,8 @@
     do {
       checkRoute(mode, arg.url); // 登录失效或页面导航时立即退出。
       const account = accountNow(); // 每轮只读取当前界面右上角的店铺名称。
+      if (arg.sourceCheck && networkNotice()) throw new Error("原名单页提示网络异常，本轮已停止。请检查原页。"); // 原始标签出现异常时不派发后台请求。
+      if (arg.reader && (!account || account === arg.account) && networkNotice()) throw readFault(networkFailure); // 顶栏加载期间也要识别官网提示。
       if (account) {
         if (arg.account && arg.account !== account) throw new Error("绑定账号已改变，请重新绑定后更新。");
         return account; // 成功读取后，后续每轮翻页及点击都需要重新验证该值。
@@ -104,6 +139,7 @@
   function guard(ctx) {
     checkRoute(ctx.mode, ctx.url); // 商家商品目录同时核对真实 agent_key。
     if (accountNow() !== ctx.account) throw new Error("绑定账号已变化或登录已失效，操作已停止。");
+    if (ctx.reader && networkNotice()) throw readFault(networkFailure); // 只监测后台读表，原名单与用户定位不会进入重试。
   }
 
   function recordPath(link, prefix) {
@@ -312,12 +348,15 @@
       return { entries, merchants, page, total, pager, controls, declared, watchShort, waitingForCount: incomplete || unpagedFull || unconfirmedEmpty,
         sig: JSON.stringify(entries.map(entry => entry.key)) };
     }
+    if (ctx.reader && Array.from(document.querySelectorAll('.arco-table .arco-spin-loading, .arco-table .arco-spin-mask, .arco-table[aria-busy="true"]')).some(visible)) {
+      ctx.problem = "表格仍显示加载状态"; // 有时加载层会在表头之前出现，只认表格区域内的提示。
+    }
     return null; // 首屏尚在加载，或导航后的页面不包含目标表格。
   }
 
   function waitForTable(ms) {
     return new Promise(done => {
-      const selectors = ".arco-table, .arco-table-element, .arco-pagination, .arco-pagination-list, .arco-pagination-total, .index_headerShopName, " + verificationSelector;
+      const selectors = ".arco-table, .arco-table-element, .arco-pagination, .arco-pagination-list, .arco-pagination-total, .index_headerShopName, " + verificationSelector + ", " + noticeSelector; // 短暂的错误提示也应唤醒当前检查。
       const observer = new MutationObserver(records => {
         if (records.some(change => change.target.parentElement?.closest(selectors) || change.target.closest?.(selectors) ||
           Array.from(change.addedNodes).some(node => node.matches?.(selectors) || node.querySelector?.(selectors)))) finish();
@@ -334,10 +373,15 @@
     if (!before && pendingTurn) ({ before, target } = pendingTurn);
     const oldKeys = new Set(before?.keys || []); // 前一页的全部身份用于拒绝只更换部分行的过渡画面。
     const end = Date.now() + 16000;
+    let spinStart = null; // 连续显示加载层才算转圈，短暂出现和分开的多次加载不累加。
     let sampled = "", since = 0, uncertainCount = null, finalKey = "", finalDeadline = 0;
     for (;;) {
       guard(ctx); // 账号、平台、商家地址任何一项变化都会停止。
       const sample = pageNow(ctx); // 每次都从当前页面重新读取。
+      if (ctx.reader && !ctx.rechecking && ctx.problem === "表格仍显示加载状态") {
+        spinStart ??= Date.now(); // 先给正常加载两秒时间，然后由后台暂停新任务并再等八秒。
+        if (Date.now() - spinStart >= 2000) throw readFault(spinning);
+      } else spinStart = null; // 加载层消失，重新开始计时。
       uncertainCount = sample?.waitingForCount ? sample.entries.length : null;
       const view = sample?.waitingForCount ? null : sample; // 未知的满页只等待，不给扫描器一个伪造的总页数。
       const changedTotal = view && before && (view.total !== before.total ||
@@ -524,8 +568,26 @@
   }
 
   async function run(cmd, arg = {}) {
-    if (cmd === "verification") { // 后台等待导航时可并行核对；此指令不读账号、不占用翻页锁。
-      checkRoute(location.pathname === directoryPath ? "directory" : "catalog");
+    if (cmd === "verification") { // 后台等待或刷新前只做本地核对，不点分页和商家按钮。
+      const mode = location.pathname === directoryPath ? "directory" : "catalog";
+      checkRoute(mode, arg.url); // 原有真人验证检查优先于任何恢复。
+      if (arg.reader) {
+        const network = networkNotice(); // 必须先排除限流和登录提示。
+        if (!arg.recheck && network) throw readFault(networkFailure);
+        if (arg.recheck) {
+          const prior = pause; pause = null; prior?.stop(); // 同一份记录只能用于本次复检。
+          if (prior?.blocked) throw prior.blocked; // 等候期间的短暂限流通知优先于表格恢复。
+          const current = accountNow(); // 刷新前账号不一致或不可确认时停止。
+          if (!current || current !== arg.account) throw new Error("读取页账号无法确认，本轮已停止。请检查登录状态。");
+          if (network) return false; // 通知持续存在时没有可信表格，交由后台按刷新次数限制处理。
+          const view = pageNow({mode, expected:arg.expected}); // 只看当前表是否自行恢复，不发送网络请求。
+          if (!view || view.waitingForCount) return false; // 空白页、加载层和未核实的行数都不能当作已恢复。
+          const failed = prior?.network || arg.failedNetwork; // 网络错误下的旧行和空态都不能直接用于判断恢复。
+          if (!view.entries.length && (failed || arg.expected > 0)) return false; // 预期有商品时不能把故障后的空表当作读完。
+          if (failed && view.entries.some(entry => prior?.oldRows.has(entry.row))) return false; // 错误发生前的行仍在显示。
+          return !pendingTurn || (view.page === pendingTurn.target && view.sig !== pendingTurn.before.sig); // 翻页时必须看到新页。
+        }
+      }
       return true;
     }
     if (busy) throw new Error("当前标签页正在执行其他商品查询操作。");
@@ -540,7 +602,7 @@
       const account = await initialAccount(mode, arg); // 取得并核实真实账号。
       if (cmd === "account") return account; // 首次绑定时只返回顶栏店铺名称。
       const expected = cmd === "catalog" && Number.isSafeInteger(arg.expected) && arg.expected >= 0 ? arg.expected : null;
-      const ctx = { account, mode, url: mode === "catalog" ? location.href : null, expected }; // 固定本次操作的账号与页面。
+      const ctx = { account, mode, url: mode === "catalog" ? location.href : null, expected, reader:arg.reader, rechecking:arg.rechecking }; // 刷新后的复核保留原版正常等待时间，不能再次触发延迟刷新。
       if (cmd === "directory") return { shops: (await scan(ctx)).data, account }; // 跨页读取所有商家。
       if (cmd === "directoryPage") {
         const view = await go(ctx, await stable(ctx), arg.page); // 从当前页继续，单页返回后不重放首页或原路折返。
