@@ -60,6 +60,17 @@ th,td { text-align:left; vertical-align:middle; padding:10px 12px; overflow-wrap
 th { position:sticky; top:0; z-index:1; background:#edf2ec; color:#435748; font-size:12px; font-weight:650; border-bottom:1px solid #cdd9cb; } /* 向下滚动时保留字段名。 */
 th:nth-child(1){width:19%} th:nth-child(2){width:32%} th:nth-child(3){width:11%} th:nth-child(4){width:14%} /* 商家别名与名单昵称同列，长商品名仍占最多空间。 */
 th:nth-child(5){width:24%} /* 对接状态同列显示原表中的加价比例和销售价。 */
+#cost-heading { padding:0; } /* 让整个成本列表头都可点击，沿用原表头的置顶和列宽。 */
+#cost-sort { display:flex; align-items:center; gap:4px; width:100%; padding:10px 2px 10px 12px; border:0; border-radius:0; background:transparent; white-space:normal; text-align:left; } /* 文字与金额左对齐，最小表宽下也留出箭头空间。 */
+#cost-sort:focus-visible { outline-offset:-3px; } /* 置顶时让键盘焦点框保持在可见区域内。 */
+#cost-heading:not([aria-sort="none"]) #cost-sort { background:#e0eee6; color:#17533e; } /* 激活的排序列使用与工作台一致的绿色。 */
+#cost-heading #cost-sort:hover { background:#d6e8dc; color:#154833; } /* 鼠标经过时标明整格都可操作。 */
+#cost-sort span { display:grid; gap:2px; flex:none; color:#667c6b; } /* 双三角形表示默认状态，图标无需外部资源。 */
+#cost-sort span::before, #cost-sort span::after { content:""; border-inline:4px solid transparent; } /* 两个方向使用相同宽度。 */
+#cost-sort span::before { border-bottom:5px solid currentColor; } /* 向上箭头表示从低到高。 */
+#cost-sort span::after { border-top:5px solid currentColor; } /* 向下箭头表示从高到低。 */
+#cost-heading[aria-sort="ascending"] span::after, #cost-heading[aria-sort="descending"] span::before { display:none; } /* 选定排序后只显示当前方向。 */
+#cost-heading:not([aria-sort="none"]) span { color:inherit; } /* 当前箭头与已选表头同色。 */
 td { border-bottom:1px solid #e7ece5; } tbody tr:hover { background:#f6f9f4; } /* 阅读同一行时突出全部字段。 */
 .product { font-weight:620; } .meta { color:#617067; display:block; font-size:12px; margin-top:2px; } /* 名单页码、商家显示名和库存细节作为补充信息。 */
 .positive { color:#236442; } .negative { color:#785343; } .muted { color:#68756b; } /* 已知与未知状态用文字和颜色同时表达。 */

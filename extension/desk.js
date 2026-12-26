@@ -1,10 +1,18 @@
 // 目录不直接操作平台，通过已验证账号的控制器执行绑定、读取和官方页操作。
 import "./scope.js"; // 店铺导航与业务入口沿用和本地目录相同的商品范围。
+import { orderByCost } from "./cost-sort.js"; // 只对已收录的本地结果排序，不调用读取控制器。
 let execute, shopNavigation, officialRecordURL, checkedOmissionReasons; // 界面与控制器共用来源核验和匿名计数规则。
 
 const byId = id => document.getElementById(id); // 按静态页面内的标识找到对应控件。
 const view = byId("viewport"); // 表格有自己的滚动区，打开官方页时单独记忆位置。
 const body = byId("rows"); // 仅替换结果行，保留输入框和其他键盘焦点。
+const costButton = byId("cost-sort"); // 同一个表头按钮在普通、展开和翻页状态下持续可用。
+const costModes = {
+  none: { next: "ascending", hint: "当前为默认顺序，点击从低到高排序" }, // 首次点击优先显示价格最低的商品。
+  ascending: { next: "descending", hint: "当前从低到高，点击从高到低排序" }, // 再次点击显示高价在前。
+  descending: { next: "none", hint: "当前从高到低，点击恢复默认顺序" } // 第三次点击恢复相关度或目录原序。
+};
+const validCostMode = value => typeof value === "string" && Object.hasOwn(costModes, value) ? value : "none"; // 兼容原版已保存的视图及异常值。
 const resultsSlot = byId("results-slot"), resultsPane = byId("results-pane"); // 展开时仍使用同一张表和同一组分页控件。
 const returnToFilters = byId("catalog-return"), outerScroll = document.scrollingElement; // 内层滚动与网页外层分别判断。
 const edgeTolerance = 2; // 缩放后的滚动位置允许有小数误差。
@@ -92,7 +100,7 @@ function readSettings(key) {
   try { stored = sessionStorage.getItem(key); } catch { /* 当前标签页的存储不可用时，尝试同账号上次的位置。 */ }
   try { stored ??= localStorage.getItem(key); } catch { /* 本地副本不可用时仍能使用已读到的会话值。 */ }
   try { saved = JSON.parse(stored || "{}") || {}; } catch { /* 历史记录损坏时从默认筛选开始。 */ }
-  return { filters: { ...defaultFilters, ...saved.filters }, spot: saved.spot || null, page: Number(saved.page) || 1, last: saved.last || null }; // 每个账号有各自的页码与操作位置。
+  return { filters: { ...defaultFilters, ...saved.filters }, costSort: validCostMode(saved.costSort), spot: saved.spot || null, page: Number(saved.page) || 1, last: saved.last || null }; // 排序与页码按账号一起恢复。
 }
 
 function syncInputs(filters) {
@@ -252,7 +260,7 @@ function selectRows() {
     }
   }
   if (query) selected.sort((a, b) => a.weight - b.weight); // 优先精确和连续匹配；空输入保留平台顺序。
-  matches = selected.map(item => item.row); // 保存搜索结果用于分页和位置恢复。
+  matches = orderByCost(selected.map(item => item.row), settings.costSort); // 全部筛选结果先排序再分页，同价保留上面的匹配顺序。
   const extraShops = merchantHits.filter(hit => !hit.shown); // 只有综合搜索有实际关键词且商家全表没有可见匹配商品时，才补一条商家行。
   matches.push(...extraShops); merchantRowCount = extraShops.length; // 保持原有商品顺序；同一商家至多补一次。
 }
@@ -432,6 +440,10 @@ function drawMerchantRow(hit) {
 }
 
 function draw(spot = null, highlight = false) {
+  const mode = settings.costSort; // 表头始终与本次完整结果的排序方向一致。
+  byId("cost-heading").setAttribute("aria-sort", mode); // 标记当前方向，也控制箭头样式。
+  costButton.title = costModes[mode].hint; // 鼠标悬停时说明当前顺序及下次操作。
+  costButton.setAttribute("aria-label", "我的成本价，" + costButton.title); // 无需辨认箭头也能知道下一次切换的效果。
   const anchor = findSpot(spot); // 在重新分页前定位应恢复的结果。
   const pages = Math.max(1, Math.ceil(matches.length / batchSize)); // 空结果的按钮仍然有确定的禁用状态。
   if (anchor) page = Math.floor(anchor.index / batchSize) + 1; // 处理更新后结果跨页的情况。
@@ -530,7 +542,8 @@ function changed(next) {
   }
   const focused = same && body.contains(document.activeElement) ? document.activeElement.closest("button[data-row-command],button[data-locate-shop],a[data-source-link]") : null;
   const focusedRow = focused?.closest("tr"); // 有键盘焦点时按这行的实际高度和偏移定位，能跨结果页找回。
-  const previousSpot = same ? snapshot(focusedRow) : null; // 没有按钮焦点时继续沿用第一条可见商品。
+  const atSortedStart = same && settings.costSort !== "none" && settings.filters.scope !== "supplier" && !focusedRow && page === 1 && view.scrollTop <= edgeTolerance; // 仍在排序首行时，让新读到的首位商品及时出现。
+  const previousSpot = atSortedStart ? { left: view.scrollLeft } : same ? snapshot(focusedRow) : null; // 其他位置仍以可见行或键盘焦点为锚点。
   if (!same && storageKey) { save(); showError(""); } // 退出或切换时记住旧视图，并清除可能提及上个账号商品的错误。
   if (!same) clearTimeout(saveTimer); // 保留同账号尚未写入的滚动变更。
   state = next; storageKey = key; // 切换到控制器核实过的新状态。
@@ -594,7 +607,7 @@ function productCommand(cmd, row) {
   }
   if (current.access !== "catalogue" || !current.itemURL) return; // 已降为只读的行不能因旧按钮触发办理。
   const tr = [...body.rows].find(item => item.dataset.key === row.key); // 记录点击瞬间的准确行位置。
-  const candidate = { name: raw(current.product.name), filters: { ...settings.filters }, spot: snapshot(tr) }; // 先捕获候选位点，不覆盖此前已成功打开的商品。
+  const candidate = { name: raw(current.product.name), filters: { ...settings.filters }, costSort: settings.costSort, spot: snapshot(tr) }; // 记录当前排序，便于按原顺序找回此行。
   save(); // 单独保留当前浏览进度，打开官方页失败时上次操作仍然可用。
   void command(cmd, { supplierKey: current.supplier.key, id: current.product.id }, candidate);
 }
@@ -610,7 +623,13 @@ for (const field of Object.keys(defaultFilters)) {
     page = 1; selectRows(); draw(); save(); // 新条件从第一页开始并记忆。
   });
 }
+costButton.addEventListener("click", () => { // 原生按钮同时支持鼠标、触屏和键盘。
+  if (!settings || settings.filters.scope === "supplier") return; // 商家名单始终按原来的昵称匹配顺序排列。
+  settings.costSort = costModes[settings.costSort].next; // 依次切换升序、降序和默认顺序。
+  page = 1; selectRows(); draw({ left: view.scrollLeft }); save(); // 回到第一页顶部，窄屏保留成本列的横向位置。
+});
 byId("reset").addEventListener("click", () => { // 用户可直接回到日常找货条件。
+  settings.costSort = "none"; // 同时恢复默认相关度及平台目录顺序。
   settings.filters = { ...defaultFilters }; syncInputs(settings.filters); // 保留独立默认副本。
   page = 1; selectRows(); draw(); save(); // 立即更新并保存。
 });
@@ -627,6 +646,7 @@ for (const [name, delta] of [["prev", -1], ["next", 1]]) {
 }
 byId("back-row").addEventListener("click", () => { // 即使用户改过筛选，也可回到那次操作的附近。
   const last = settings?.last; if (!last) return; // 仅处理当前账号已有的操作历史。
+  settings.costSort = validCostMode(last.costSort); // 旧的历史记录没有排序字段，仍使用原来的顺序。
   settings.filters = { ...defaultFilters, ...last.filters }; syncInputs(settings.filters); // 恢复进入官方页前的查询。
   selectRows(); draw(last.spot, true); save(); // 已对接移出结果时选择相邻商品并标亮。
 });
