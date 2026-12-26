@@ -20,10 +20,6 @@ function connectDesk() {
   const connection = chrome.runtime.connect({name:"goods-desk"}); // 后台会核对顶层工作台与来源标签的绑定。
   port = connection; // 所有监听器都对应这一次连接，避免旧端口覆盖新端口。
   connection.onMessage.addListener(message => {
-    if (port === connection && message?.type === "goods-read-retry") {
-      currentJob?.onRetry?.(message); // 同一工作台当前轮次的只读进度，旧连接不可改写新进度。
-      return;
-    }
     if (port === connection && message?.type === "goods-source-lost") {
       forgetBinding("绑定的货源商列表已关闭或离开，请从“已关联货源商”重新打开商品快查。", false); // 来源失效时立即收起旧账号数据。
     }
@@ -165,7 +161,7 @@ function directoryShops(reply, page, account, previous, known) {
   }
   return { shops, checkpoint:{total:reply.total, pages, declared} };
 }
-async function collect(epoch, fresh, account, closeReaders, job) {
+async function collect(epoch, fresh, account, closeReaders) {
   live(epoch); await verify(epoch); // 在取得同账号锁后重新核对官方来源。
   const previous = await load(account); live(epoch); // 其他工作台先前的已提交进度也能用于断点续读。
   if (!fresh && previous) adopt(previous);
@@ -174,8 +170,6 @@ async function collect(epoch, fresh, account, closeReaders, job) {
   let created = !newRun, pages = newRun ? {total:null, pages:[], declared:null} : directory;
   const waiting = [], scheduled = new Set(), running = new Set(), active = new Map(); // 一页只入队一次，其内部的官方商家行串行。
   const missing = new Map(), shopFailures = new Map(); // 原因只用于本轮界面；缓存只保存已确认的名单页和可重试商家的次数。
-  const reads = new Map(); // 每条队列只追踪当前一项，便于丢弃上一个商家的迟到消息。
-  let retries = 0, recovered = 0; // 统计发起重读的次数和最终通过检查的任务数，不写入商品目录。
   let readingPage = 0, fatal = null;
   function guard() {
     live(epoch);
@@ -197,11 +191,6 @@ async function collect(epoch, fresh, account, closeReaders, job) {
   function report() {
     guard();
     const groups = [];
-    const retrying = [...reads.values()].filter(item => item.attempt); // 只有正在重读时才列出所在页，避免保留过时提示。
-    if (retrying.length) {
-      const first = retrying[0];
-      groups.push(first.reason + "，正在自动重读" + first.label + "（第 " + first.attempt + " 次）" + (retrying.length > 1 ? " 等 " + retrying.length + " 项" : ""));
-    }
     if (readingPage) groups.push("正在核对名单第 " + readingPage + " 页");
     if (active.size) {
       const names = [...active.entries()].sort((a,b) => a[0]-b[0]).slice(0, 2).map(([page,s]) => "第" + page + "页「" + s.name + "」");
@@ -210,22 +199,6 @@ async function collect(epoch, fresh, account, closeReaders, job) {
     if (missing.size) groups.push("名单第 " + [...missing.keys()].join("、") + " 页待补读");
     if (shopFailures.size) groups.push(shopFailures.size + " 家待重试");
     state.status = groups.join(" · ") || "正在汇总本次进度…"; summary(); emit(); // 新确认的商家和已落地的商品立即进入原检索区。
-  }
-  job.onRetry = message => {
-    const item = reads.get(message.lane);
-    if (epoch !== generation || fatal || !item || item.id !== message.scanId || message.attempt <= item.attempt) return;
-    item.reason = message.reason; item.attempt = message.attempt; retries++; report(); // 消息只更新文字，不打断筛选或重建商品索引。
-  };
-  async function readChecked(lane, label, data, validate) {
-    const item = { id:crypto.randomUUID(), label, attempt:0 }; // 一次请求覆盖同一项的全部后台尝试。
-    reads.set(lane,item);
-    try {
-      const result = await rpc("read", { ...data, scanId:item.id }); // 标识只用于接收这项任务的恢复提示。
-      guard();
-      const checked = validate(result); // 通过原有结构和数量核验后，才计入恢复项。
-      if (item.attempt) recovered++;
-      return checked;
-    } finally { reads.delete(lane); } // 成功和失败都不能污染同一页的下一家。
   }
   async function releaseLane(lane) {
     if (fatal || epoch !== generation) return; // 中止时统一回收，旧队列不得关闭新文档创建的页。
@@ -236,14 +209,14 @@ async function collect(epoch, fresh, account, closeReaders, job) {
     const readStarted = Date.now(); // 区分此次商家读取与随后才发生的官方单行核对。
     let checkpoint;
     try {
-      checkpoint = await readChecked(page, "第 " + page + " 页的商家", {cmd:"shop",account,shop:source,lane:page}, result => {
-        if (!Array.isArray(result?.products) || !Number.isSafeInteger(result.observed) || !Number.isSafeInteger(result.omitted) ||
-            result.omitted < 0 || result.products.length + result.omitted !== result.observed) throw new Error("商品行数未能核实。");
-        if (Object.hasOwn(result,"omissionReasons") && !checkedOmissionReasons(result.omissionReasons,result.omitted)) {
-          throw new Error("未收录原因计数与商品行数未能核实。"); // 匿名计数必须通过白名单与总数核对。
-        }
-        return { ...result, ...source, complete:true, checked:Date.now() }; // 只有整店行数核实后，商品才可进入索引。
-      });
+      const result = await rpc("read",{cmd:"shop",account,shop:source,lane:page});
+      guard();
+      if (!Array.isArray(result?.products) || !Number.isSafeInteger(result.observed) || !Number.isSafeInteger(result.omitted) ||
+          result.omitted < 0 || result.products.length + result.omitted !== result.observed) throw new Error("商品行数未能核实。");
+      if (Object.hasOwn(result,"omissionReasons") && !checkedOmissionReasons(result.omissionReasons,result.omitted)) {
+        throw new Error("未收录原因计数与商品行数未能核实。"); // 明确传来的匿名计数必须通过白名单与总数核对；旧读端省略该字段仍可读取。
+      }
+      checkpoint = { ...result, ...source, complete:true, checked:Date.now() }; // 只有整店行数核实后，商品才可进入索引。
     } catch (error) {
       await recoverable(error);
       const count = Number.isSafeInteger(shop.failedReads) && shop.failedReads > 0 ? shop.failedReads : 0;
@@ -285,8 +258,8 @@ async function collect(epoch, fresh, account, closeReaders, job) {
     readingPage = page; report();
     let batch;
     try {
-      batch = await readChecked(0, "名单第 " + page + " 页", {cmd:"directoryPage",account,page},
-        reply => directoryShops(reply,page,account,pages,created ? state.suppliers : [])); // 名单通道独立核对官方页码、商家和总数。
+      const reply = await rpc("read",{cmd:"directoryPage",account,page}); // 名单有自己的独立通道，不占用任何商品队列。
+      guard(); batch = directoryShops(reply,page,account,pages,created ? state.suppliers : []);
     } catch (error) {
       await recoverable(error); missing.set(page,error.message); return; // 后台已处理本页的短时重试，其他已知页无需等它成功。
     }
@@ -337,7 +310,6 @@ async function collect(epoch, fresh, account, closeReaders, job) {
     if (missing.size || remaining) messages.push("点击“继续读取”可补读缺项。");
     else messages.push(state.suppliers.length ? "已读完本次名单中所有商家的官方商品页。" : "平台显示当前没有已关联货源商。");
   }
-  if (retries) messages.push("本轮自动重读 " + retries + " 次，恢复 " + recovered + " 项。"); // 不把同一项的两次重试算作两次成功。
   state.status = messages.join(" ");
 }
 async function scan(fresh) {
@@ -349,7 +321,7 @@ async function scan(fresh) {
   const job = { closeReaders, done:null, fresh, originalRun:run }; // 需要真人验证时据此恢复尚未开始的全量，或已建立目录的剩余部分。
   job.done = navigator.locks.request("linked-goods-scan:" + account, {ifAvailable:true}, async lock => {
     if (!lock) throw new Error("同一账号已有工作台正在读取商品。");
-    try { await collect(epoch, fresh, account, closeReaders, job); }
+    try { await collect(epoch, fresh, account, closeReaders); }
     finally { await closeReaders(); } // 先等所有页队列停止，再等后台清理，最后归还账号锁。
   });
   currentJob = job;
