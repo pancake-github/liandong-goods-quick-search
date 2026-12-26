@@ -40,7 +40,7 @@ function background() {
   const time = clock(), events = [], retries = [], session = {};
   const desk = "chrome-extension://test/desk.html";
   const tabs = new Map([[1,{id:1,url:directory}],[2,{id:2,url:desk,windowId:1}]]);
-  let id = 2, onMessage, onRemoved;
+  let id = 2, onMessage, onRemoved, onUpdated;
   const sim = { time, events, retries, tabs, busy:{}, answer:() => null };
   const event = { addListener() {} };
   function edit(op, tabId) {
@@ -59,7 +59,7 @@ function background() {
       async remove(keys) { for (const key of [keys].flat()) delete session[key]; }
     }},
     tabs:{
-      onRemoved:{addListener(fn) {onRemoved = fn;}}, onUpdated:event,
+      onRemoved:{addListener(fn) {onRemoved = fn;}}, onUpdated:{addListener(fn) {onUpdated = fn;}},
       async get(key) { if (!tabs.has(key)) throw new Error("无此标签"); return {...tabs.get(key)}; },
       async create(options) {
         edit("create", id + 1); assert.equal(options.active, false);
@@ -69,13 +69,14 @@ function background() {
       async reload(key) {
         edit("reload", key);
         const tab = tabs.get(key);
-        if (sim.reload) sim.reload(tab); else tab.doc++; // 默认同地址产生新文档。
+        if (sim.reload) sim.reload(tab); else { tab.doc++; onUpdated(key,{status:"complete"}); } // 默认同地址产生新文档并报告导航。
       },
       async update(key, options) { edit("update",key); Object.assign(tabs.get(key), options); },
       async remove(key) { edit("remove",key); tabs.delete(key); onRemoved(key); }
     },
     scripting:{async executeScript({target,files,args}) {
       const tab = tabs.get(target.tabId);
+      if (sim.inject) sim.inject(tab, {files,args}); // 模拟浏览器在网页脚本开始执行前直接拒绝注入。
       if (files) return [{}]; // 适配器单独测试，这里模拟浏览器的跨文档回执。
       if (!args) return [{documentId:String(tab.doc)}];
       const [cmd,arg] = args;
@@ -86,6 +87,10 @@ function background() {
       if (value === "lost") return []; // 导航时浏览器可能不返回脚本结果。
       if (value instanceof Error) return [{result:{ok:false,error:value.message}}];
       if (cmd === "enter") tab.url = catalog;
+      if (cmd === "returnList") {
+        if (value === true) tab.url = directory; // 站内成功返回后只改地址，不替换整页文档。
+        return [{result:{ok:true,value:value === true}}];
+      }
       return [{result:{ok:true,value:value ?? (cmd === "account" ? account : "已完成")}}];
     }}
   };
@@ -99,6 +104,7 @@ function background() {
   sim.count = name => events.filter(value => value === name).length;
   sim.run = data => time.drive(sim.read(data));
   sim.chrome = chrome;
+  sim.updated = (tab, status) => onUpdated(tab.id,{status}); // 让测试选择真实导航事件的触发时刻。
   return sim;
 }
 
@@ -262,8 +268,8 @@ function adapter() {
     ...visible, rows:[{cells:["货源商昵称","操作"].map(textContent => ({tagName:"TH",textContent}))}], tBodies:[],
     querySelectorAll(selector) {
       if (selector.includes(".arco-spin-loading") && page.loading) return [visible];
-      if (selector.includes(".arco-empty")) return [visible];
-      if (selector === ".arco-pagination-total") return [{...visible,textContent:"共 0 条"}];
+      if (selector.includes(".arco-empty") && !table.tBodies.length) return [visible];
+      if (selector === ".arco-pagination-total") return [{...visible,textContent:table.tBodies.length ? "共 1 条" : "共 0 条"}];
       return [];
     }
   };
@@ -281,6 +287,31 @@ function adapter() {
   vm.runInContext(source("adapter.js"),ctx);
   page.read = () => time.drive(ctx.GoodsAdapter.run("directoryPage",{page:1,account,readId:"test"}));
   page.owner = () => time.drive(ctx.GoodsAdapter.run("account",{}));
+  page.enterAndRead = async () => {
+    const origin = {url:directory, key:"list", index:0, sameDocument:true}; // 只模拟这个临时文档自己的名单位置。
+    ctx.navigation = {
+      currentEntry:origin,
+      traverseTo(key) {
+        assert.equal(key,origin.key);
+        ctx.location.href = directory;
+        return {committed:Promise.resolve(origin),finished:Promise.resolve()};
+      }
+    };
+    const link = {...visible,innerText:shop.shop.name,getAttribute:() => shop.shop.key};
+    const action = {...visible,textContent:"查看商品（0）",matches:() => false,click() {
+      ctx.location.href = catalog;
+      ctx.navigation.currentEntry = {key:"catalog",index:1};
+    }};
+    const cells = [link,action].map(node => ({...visible,querySelectorAll:() => [node]}));
+    table.tBodies = [{rows:[{...visible,cells}]}];
+    await time.drive(ctx.GoodsAdapter.run("enter",{account,readId:"enter",shop:{...shop.shop,page:1}}));
+    table.tBodies = []; // 进入同一文档的空商品表。
+    table.rows[0].cells = ["商品信息","我的成本价","状态/库存","联系方式","对接状态","操作"].map(textContent => ({tagName:"TH",textContent}));
+    ctx.GoodsScope = {inspect() {}};
+    await time.drive(ctx.GoodsAdapter.run("catalog",{account,url:catalog,readId:"catalog"}));
+    return origin;
+  };
+  page.back = () => time.drive(ctx.GoodsAdapter.run("returnList",{account,readId:"back",url:catalog}));
   return page;
 }
 
@@ -500,4 +531,105 @@ test("五页持续网络故障时其余四页可查，恢复后只补五家", as
   assert.equal(sim.states.at(-1).suppliers.filter(s => s.complete).length,9);
   assert.equal(sim.saved.filter(s => s.complete).length,9); // 续读没有重复保存已完成的商家。
   assert.equal(sim.count("directoryPage"),9); assert.equal(sim.tabs.size,2);
+});
+
+const errorFrame = "Frame with ID 0 is showing error page"; // 浏览器拦截注入时的真实错误形式。
+
+test("浏览器错误页上不能执行任何脚本，直接刷新并等新导航后再读", async () => {
+  for (const task of [list,shop]) {
+    const sim = background();
+    const target = task === list ? directory : catalog;
+    let blocked = true, rejected = 0;
+    sim.inject = tab => {
+      if (tab.id > 2 && tab.url === target && blocked) {
+        rejected++; throw new Error(errorFrame); // 包括文档 ID 探测和验证在内的所有脚本都被浏览器拒绝。
+      }
+    };
+    sim.reload = tab => {
+      assert.equal(tab.url,target); // 商品表已核实地址时不折返名单。
+      sim.time.globals.setTimeout(() => { blocked = false; tab.doc++; sim.updated(tab,"complete"); },650);
+    };
+    assert.equal(await sim.run(task),"已完成");
+    assert.equal(rejected,1); assert.equal(sim.count("reload"),1); assert.equal(sim.count("create"),1);
+    assert.equal(sim.retries[0].reason,"浏览器显示错误页");
+    assert.equal(sim.count("enter"), task === shop ? 1 : 0);
+  }
+});
+
+test("原生错误页刷新仍无效，只重建出错的一个临时页并核实同一商家", async () => {
+  const sim = background();
+  sim.inject = tab => { if (tab.id === 3 && tab.url === catalog) throw new Error(errorFrame); };
+  sim.answer = (cmd,arg) => { if (cmd === "enter") assert.equal(arg.shop.key,shop.shop.key); };
+  assert.equal(await sim.run(shop),"已完成");
+  assert.equal(sim.count("create"),2); assert.equal(sim.count("remove"),1);
+  assert.equal(sim.count("reload"),1); assert.equal(sim.count("enter"),2);
+  assert.equal(sim.count("catalog"),1); assert.equal(sim.retries.length,2);
+});
+
+test("持续的浏览器错误页只重读两次，不把浏览器英文错误直接交给用户", async () => {
+  const sim = background();
+  sim.inject = tab => { if (tab.id > 2) throw new Error(errorFrame); };
+  await assert.rejects(sim.run(list),/浏览器显示错误页/);
+  assert.equal(sim.retries.length,2); assert.equal(sim.count("directoryPage"),0); assert.equal(sim.tabs.size,2);
+});
+
+test("九个名单页同时进入商品表，一页等待刷新不阻塞其余八页继续读下一家", async () => {
+  const sim = background(), reached = new Set(), second = new Set();
+  let open;
+  const allStarted = new Promise(resolve => {open = resolve;}); // 屏障要求九页真正并行，降低为串行会使测试超时失败。
+  sim.answer = async (cmd,arg,tab) => {
+    if (cmd === "returnList") return true;
+    if (cmd === "enter") tab.current = arg.shop;
+    if (cmd !== "catalog") return;
+    const {page,key} = tab.current;
+    if (key.endsWith("b")) { second.add(page); return sampleProducts(page); }
+    reached.add(page); if (reached.size === 9) open();
+    await allStarted;
+    if (page === 6 && tab.doc === 1) return new Error(errorFrame);
+    return sampleProducts(page);
+  };
+  sim.reload = tab => {
+    assert.equal(tab.current.page,6); assert.equal(second.size,8); // 出错页的退避时间内，健康页已经读完第二家。
+    tab.doc++; sim.updated(tab,"complete");
+  };
+  const jobs = Array.from({length:9},async (_,i) => {
+    const page = i + 1;
+    for (const suffix of ["a","b"]) {
+      const data = {key:"/shop/sample"+page+suffix,name:"样例"+page+suffix,page};
+      await sim.read({cmd:"shop",account,shop:data});
+    }
+  });
+  await sim.time.drive(Promise.all(jobs));
+  assert.equal(reached.size,9); assert.equal(second.size,9);
+  assert.equal(sim.count("create"),9); assert.equal(sim.count("reload"),1); assert.equal(sim.count("update"),0);
+  await sim.time.drive(sim.cancel()); assert.equal(sim.tabs.size,2);
+});
+
+test("名单返回位置可用时连续读同页商家，不再逐家重新加载整个名单", async () => {
+  const sim = background();
+  sim.answer = cmd => cmd === "returnList" ? true : null;
+  for (const [index,item] of samplePage(3,19).shops.entries()) {
+    await sim.run({cmd:"shop",account,shop:item});
+    assert.equal(sim.count("enter"),index+1); // 每次仍要验证商家行并从官方按钮进入。
+  }
+  assert.equal(sim.count("returnList"),18); assert.equal(sim.count("update"),0); assert.equal(sim.count("create"),1);
+});
+
+test("页面适配器只使用刚读完的站内名单位置，失效或跨文档时走完整加载", async () => {
+  const page = adapter();
+  await page.enterAndRead();
+  assert.equal(await page.back(),true); assert.equal(await page.back(),false); // 不允许重复返回。
+  for (const change of [{index:-1},{sameDocument:false},{url:catalog}]) {
+    const other = adapter();
+    const previous = await other.enterAndRead();
+    Object.assign(previous,change);
+    assert.equal(await other.back(),false);
+  }
+});
+
+test("用户绑定的原始页面出现原生错误时不代为刷新或重建", async () => {
+  const sim = background();
+  sim.inject = tab => { if (tab.id === 1) throw new Error(errorFrame); };
+  await assert.rejects(sim.run(shop),/原名单页显示浏览器错误/);
+  assert.equal(sim.count("create"),0); assert.equal(sim.count("reload"),0);
 });

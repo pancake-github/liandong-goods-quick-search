@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "链动商品快查",
-  "version": "1.2.16",
+  "version": "1.2.17",
   "description": "在本机检索已关联货源商与商品，按库存和状态筛选，定位到官方表格原行。并行读取，遇到临时网络故障自动重试。",
   "permissions": ["scripting", "storage"],
   "host_permissions": ["https://wzyp.cn/*"],

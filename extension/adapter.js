@@ -11,6 +11,7 @@
   const visible = node => Boolean(node?.isConnected && node.getClientRects().length &&
     getComputedStyle(node).visibility !== "hidden"); // 脱离页面、折叠或不可见的节点不能用于执行操作。
   let busy = false; // 防止同一个标签页的两个任务同时翻页或点击。
+  let listPoint = null; // 只记住此私有标签进入商品表前的那一个名单位置，文档刷新后自动失效。
   let pendingTurn = null; // 已点击但尚未核实的新页可继续等待，后一次请求不能误认迟到的旧行。
   const verificationSelector = ["WAF_NC_WRAPPER", "aliyunCaptcha-sliding-body"]
     .map(name => `#${name}, .${name}, [aria-label="${name}"]`).join(", "); // 只接受平台验证容器的已知标识。
@@ -559,6 +560,24 @@
     return { product: fresh, opened: action, contactDetails: details }; // 原标签页留给用户继续操作。
   }
 
+  async function returnList(arg) {
+    const point = listPoint; listPoint = null; // 每次成功读完整店后最多使用一次，不枚举浏览历史。
+    if (!arg.readId || !point || point.account !== arg.account || point.catalog !== arg.url) return false;
+    checkRoute("catalog", arg.url); // 页面仍是上一家实际打开并读完的商品表。
+    const current = accountNow();
+    if (current && current !== point.account) throw new Error("绑定账号已改变，请重新绑定后更新。");
+    checkReaderNotice(true); // 即使是返回，也尊重登录失效、真人验证和限流。
+    const nav = globalThis.navigation, entry = point.entry;
+    if (!current || !nav?.currentEntry || !nav.traverseTo || !entry.sameDocument || entry.index < 0 ||
+        entry.url !== point.url || entry.index >= nav.currentEntry.index) return false; // 替换导航、跨文档或历史位置失效时回到常规名单加载。
+    try {
+      const change = nav.traverseTo(entry.key); // 精确回到之前的官方名单，不使用会跳到未知地址的通用后退操作。
+      void change.finished.catch(() => {}); // 后续站内绘制由后台等待地址、顶栏与真实表格共同确认。
+      const result = await change.committed;
+      return result?.key === entry.key && location.href === point.url;
+    } catch { return false; } // 站点取消站内导航时仍能走原有的完整加载路径。
+  }
+
   async function run(cmd, arg = {}) {
     if (cmd === "verification") { // 等待导航或恢复前只读检查，不占用翻页锁。
       checkRoute(location.pathname === directoryPath ? "directory" : "catalog");
@@ -570,6 +589,7 @@
       return true;
     }
     if (busy) throw new Error("当前标签页正在执行其他商品查询操作。");
+    if (cmd === "returnList") return returnList(arg); // 只受理后台私有页的已核实返回点，用户定位不使用此路径。
     if (!["account", "directory", "directoryPage", "enter", "locate", "locateProduct", "catalog", "act"].includes(cmd)) throw new Error("未识别的商品查询指令。");
     const mode = (cmd === "account" ? location.pathname === directoryPath : ["directory", "directoryPage", "enter", "locate"].includes(cmd))
       ? "directory" : "catalog"; // 分离两种经过核实的页面。
@@ -601,6 +621,8 @@
           return { page:entry.data.page, key:entry.key };
         }
         if (!entry.enter || entry.enter.matches(disabled)) throw new Error("该商家的官方“查看商品”按钮不可用。");
+        const origin = arg.readId && globalThis.navigation?.currentEntry; // 只记录已核实名单页上当前活动的浏览器条目。
+        listPoint = origin?.key && origin.url === location.href ? {entry:origin, url:location.href, account} : null;
         entry.enter.click(); // 不拼接 agent_key，由调用者观察平台实际导航。
         return { clicked: true }; // DOM 可能在导航后立刻卸载，下一次命令在真实商品页中运行。
       }
@@ -620,6 +642,7 @@
       }
       if (typeof globalThis.GoodsScope?.inspect !== "function") throw new Error("商品范围规则未加载，无法读取商品。");
       const result = await scan(ctx); // 一律遍历真实商品页，即使上一层按钮提示为零。
+      if (arg.readId && listPoint?.account === account) listPoint.catalog = ctx.url; // 只对同一文档中完整读取的商品表启用快速返回。
       return { url: ctx.url, products: result.data, omitted: result.omitted, observed: result.observed,
         omissionReasons:result.omissionReasons, hasLinked:result.hasLinked, contactMerchants:result.contactMerchants };
     } finally {
