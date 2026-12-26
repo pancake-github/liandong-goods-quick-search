@@ -414,3 +414,90 @@ test("同页第一家持续失败，不跳过后一家，续读时仅重试失�
   assert.deepEqual(sim.saved.map(item => item.key),["/shop/test1","/shop/test2","/shop/test1"]);
   assert.equal(sim.states.at(-1).suppliers.every(item => item.complete),true);
 });
+
+// 用页内顺序生成虚构商家，不使用真实站点记录。不同页的行号不会相互碰撞。
+function samplePage(page, size) {
+  const shops = Array.from({length:size}, (_,index) => {
+    const n = (page - 1) * size + index + 1;
+    return {key:"/shop/sample"+n, name:"模拟商家"+n, page, expected:8};
+  });
+  return {account, page, total:9, declared:9 * size, shops};
+}
+
+function sampleProducts(n) {
+  const products = Array.from({length:8},(_,i) => ({id:"/item/sample"+n+"_"+i, name:"模拟样品"+i}));
+  return {products, observed:products.length, omitted:0};
+}
+
+test("九页大名单混合故障，每家只保存一次，商品无漏项，临时页全部回收", async () => {
+  const sim = await workbench();
+  sim.busy = {create:2, reload:1, update:2, remove:1}; // 同时覆盖几种标签操作的短暂占用。
+  const attempts = new Map(), pageAttempts = new Map();
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd === "directoryPage") {
+      const page = arg.page, attempt = (pageAttempts.get(page) || 0) + 1;
+      pageAttempts.set(page,attempt);
+      if (page === 6 && attempt === 1) return "lost";
+      if (page === 9 && attempt < 3) return new Error("第 9 页没有出现可核对的完整列表");
+      return samplePage(page,19);
+    }
+    if (cmd === "enter") tab.n = Number(arg.shop.key.slice("/shop/sample".length));
+    if (cmd !== "catalog") return;
+    const n = tab.n, attempt = (attempts.get(n) || 0) + 1;
+    attempts.set(n,attempt); // 用固定的商家序号分配可重复的故障，无须连接网络。
+    if (n % 23 === 0 && attempt === 1) return new Promise(() => {});
+    if (n % 17 === 0 && attempt <= 2) return new Error("读取页网络请求失败。");
+    if (n % 11 === 0 && attempt === 1) return new Error("读取页表格持续加载超过 10 秒。");
+    if (n % 13 === 0 && attempt === 1) return "lost";
+    return sampleProducts(n);
+  };
+  await sim.scan("start");
+  const out = sim.states.at(-1);
+  assert.equal(out.directoryComplete,true); assert.equal(out.suppliers.length,171);
+  assert.equal(sim.saved.length,171); assert.equal(new Set(sim.saved.map(s => s.key)).size,171);
+  for (const item of sim.saved) {
+    assert.ok(item.complete);
+    const n = Number(item.key.slice("/shop/sample".length));
+    assert.deepEqual(item.products, sampleProducts(n).products); // 逐店比较商品身份，不只比较全局总数。
+  }
+  assert.match(out.status,/自动重读 57 次，恢复 46 项/);
+  assert.equal(sim.count("create"), sim.count("remove")); assert.equal(sim.tabs.size,2);
+});
+
+test("多页读取遇到明确限流就整轮停派，保留此前提交的商家", async () => {
+  const sim = await workbench();
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd === "directoryPage") return samplePage(arg.page,1);
+    if (cmd === "enter") tab.page = arg.shop.page;
+    if (cmd === "catalog") {
+      if (tab.page === 4) return new Error("平台提示请求过于频繁，请稍后再继续读取。");
+      return sampleProducts(tab.page);
+    }
+  };
+  await sim.scan("start");
+  const end = sim.states.at(-1);
+  assert.equal(end.busy,false); assert.match(end.status,/请求过于频繁/);
+  assert.equal(sim.retries.length,0); assert.equal(sim.tabs.size,2);
+  assert.ok(sim.saved.length > 0 && sim.saved.length < 9);
+});
+
+test("五页持续网络故障时其余四页可查，恢复后只补五家", async () => {
+  const sim = await workbench();
+  let failing = true;
+  sim.answer = (cmd,arg,tab) => {
+    if (cmd === "directoryPage") return samplePage(arg.page,1);
+    if (cmd === "enter") tab.page = arg.shop.page;
+    if (cmd === "catalog") {
+      if (failing && tab.page % 2 === 1) return new Error("读取页网络请求失败。");
+      return sampleProducts(tab.page);
+    }
+  };
+  await sim.scan("start");
+  const partial = sim.states.at(-1);
+  assert.equal(partial.suppliers.filter(s => s.complete).length,4);
+  assert.equal(sim.retries.length,10); assert.match(partial.status,/还有 5 家待续读/);
+  failing = false; await sim.scan("resume");
+  assert.equal(sim.states.at(-1).suppliers.filter(s => s.complete).length,9);
+  assert.equal(sim.saved.filter(s => s.complete).length,9); // 续读没有重复保存已完成的商家。
+  assert.equal(sim.count("directoryPage"),9); assert.equal(sim.tabs.size,2);
+});
