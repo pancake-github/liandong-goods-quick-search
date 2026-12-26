@@ -6,7 +6,7 @@ const goodsCatalogPath = "/merchant/my_parent/parent_goods"; // 真实按钮进�
 const deskURL = chrome.runtime.getURL("desk.html"); // 只允许扩展自己的工作台发起业务消息。
 const reading = new Map(); // 一个名单专用标签和按名单页分配的商品标签各自只执行一个读取任务。
 const acting = new Set(); // 防止同一工作台重复触发对接或联系。
-const lifecycles = new Map(); // 串行化创建或回收同一读取页，耗时扫描不占据这把锁。
+const lifecycles = new Map(); // 每个工作台按页保存标签操作队列，null 键用于整个工作台的核验与回收。
 const closing = new Map(); // 回收过程进行中时，不允许旧任务再次打开标签页。
 const cancelEpoch = new Map(), deskOpening = new Map(); // 拦截取消前的迟到读取，并合并重复打开。
 const desks = new Map(); // 独立工作台标签 ID 对应它最新的前端连接。
@@ -116,7 +116,7 @@ async function openDeskForSource(source) {
     const tab = await sourceTab(source); // 无论是官方入口还是工具栏都走相同的真实来源校验。
     if (Number.isInteger(tab.openerTabId) && deskToSource.has(tab.openerTabId)) {
       const owner = tab.openerTabId; // 所有后台读取标签都不能作为新的工作台来源。
-      const readers = await lifecycle(owner, () => readerRecords(owner)); // 等待可能在途的标签创建登记。
+      const readers = await lifecycle(owner, null, () => readerRecords(owner)); // 等各页创建登记结束，再检查是否为私有读取标签。
       if (readers.some(([,record]) => record?.id === source)) throw new Error("此标签正在后台读取，请从原来的商家列表打开工作台。");
     }
     const old = sourceToDesk.get(source);
@@ -187,13 +187,18 @@ async function ownerAccount(owner, expected) {
   return account;
 }
 
-function lifecycle(owner, work) {
-  const previous = lifecycles.get(owner) || Promise.resolve(); // 等待这个宿主既有的标签创建/移除操作。
-  const current = previous.catch(() => {}).then(work); // 前次异常不能阻塞下次清理。
-  lifecycles.set(owner, current);
-  const done = () => { if (lifecycles.get(owner) === current) lifecycles.delete(owner); };
-  current.then(done, done);
-  return current;
+function lifecycle(owner, key, work) {
+  const lanes = lifecycles.get(owner) ?? new Map(); // 同一工作台的各页可独立创建、复用和回收标签。
+  lifecycles.set(owner, lanes); // 在首次等待前登记，防止同时停止时漏掉尚未创建完的标签。
+  const pending = key === null ? [...lanes.values()] : [lanes.get(null), lanes.get(key)]; // 整体回收等全部页，单页只等整体操作和自己的上一项。
+  const current = Promise.allSettled(pending).then(work); // 单页创建失败也应允许后续清理继续。
+  lanes.set(key, current); // 后到的任务会等待这个操作，即使它还在等待更早的任务。
+  const done = () => {
+    if (lanes.get(key) === current) lanes.delete(key); // 不删除已排在后面的新任务。
+    if (!lanes.size && lifecycles.get(owner) === lanes) lifecycles.delete(owner); // 所有标签操作结束后释放工作台记录。
+  };
+  current.then(done, done); // 成功或异常都要释放。
+  return current; // 调用方仍能获知本次操作的结果。
 }
 
 function pauseReader(job, ms) {
@@ -272,7 +277,7 @@ function closeReader(owner) {
   cancelEpoch.set(owner, (cancelEpoch.get(owner) || 0) + 1); // 包括正在验证来源、尚未创建读取页的旧请求。
   for (const job of reading.values()) if (job.owner === owner) cancelRead(job); // 同步撤销名单和各页队列，包含尚未创建标签的任务。
   if (closing.has(owner)) return closing.get(owner); // 重复的收起或取消合并到第一次回收。
-  const done = lifecycle(owner, async () => {
+  const done = lifecycle(owner, null, async () => { // 取消时等到各页登记完毕，再统一回收。
     const records = await readerRecords(owner); // 读取此工作台完整的标签登记，不依赖当前内存里的任务数。
     await Promise.all(records.map(([key, record]) => retireReader(owner,key,record))); // 页队列收尾未能关闭的标签，在这里再尝试清理。
     for (const [key, job] of reading) if (job.owner === owner) reading.delete(key); // 迟到的旧任务无权释放新建的页。
@@ -291,7 +296,7 @@ function activeJob(job) {
 function releaseLane(owner, lane) {
   if (!Number.isSafeInteger(lane) || lane < 0) throw new Error("需要有效的读取页码。");
   const key = readerKey(owner, lane); // 页队列结束时只释放这一页，全局停止另外统一撤销。
-  return lifecycle(owner, async () => {
+  return lifecycle(owner, key, async () => { // 关闭该页时遇到浏览器占用，不阻塞其余页继续读取。
     if (reading.has(key)) return false; // 迟到的回收消息不能关闭新任务正在用的标签。
     const records = await chrome.storage.session.get(key);
     return records[key] ? retireReader(owner,key,records[key]) : true; // 在归还通道后再丢弃登记。
@@ -299,7 +304,7 @@ function releaseLane(owner, lane) {
 }
 
 function acquireReader(owner, windowId, key, job) {
-  return lifecycle(owner, async () => {
+  return lifecycle(owner, key, async () => { // 同页标签操作串行，其他页可同时获取各自的标签。
     activeJob(job); // 取消已经发生时，不要为了处理旧请求再打开浏览器。
     const records = await readerRecords(owner), record = records.find(([storedKey]) => storedKey === key)?.[1];
     activeJob(job);

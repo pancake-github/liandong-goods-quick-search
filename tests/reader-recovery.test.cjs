@@ -633,3 +633,64 @@ test("用户绑定的原始页面出现原生错误时不代为刷新或重建",
   await assert.rejects(sim.run(shop),/原名单页显示浏览器错误/);
   assert.equal(sim.count("create"),0); assert.equal(sim.count("reload"),0);
 });
+
+test("单页回收被浏览器暂时拒绝时，其他八页可以先读完下一家", async () => {
+  const sim = background(), finished = []; // 每一页都有自己的临时标签。
+  sim.answer = cmd => cmd === "returnList" ? true : null; // 另外八页只需复用现有文档，不请求创建或关闭标签。
+  const pages = Array.from({length:9}, (_,i) => i+1);
+  const read = (page,suffix) => sim.read({cmd:"shop",account,shop:{
+    key:"/shop/sample"+page+suffix,name:"样例"+page+suffix,page
+  }}); // 两批使用不同商家，比较临时标签回收和下一家读完的先后次序。
+  await sim.time.drive(Promise.all(pages.map(page => read(page,"a"))));
+  let blocked;
+  const firstClose = new Promise(resolve => {blocked = resolve;}); // 等到第 6 页的关闭指令真的到达浏览器，再派发下一批。
+  const remove = sim.chrome.tabs.remove;
+  sim.chrome.tabs.remove = id => { blocked(); return remove(id); };
+  sim.busy.remove = 5; // 前五次关闭都遇到浏览器占用，第六次才能真正关闭。
+  const task = sim.request({type:"goods-rpc",op:"closeLane",data:{lane:6}}).then(reply => {
+    assert.equal(reply.ok,true); finished.push(6);
+  });
+  const reading = firstClose.then(() => Promise.all(pages.filter(page => page !== 6).map(async page => {
+    await read(page,"b"); finished.push(page); // 健康页不得排在第 6 页的重试计时器后面。
+  })));
+  await sim.time.drive(Promise.all([task, reading]));
+  assert.equal(finished.length,9); assert.equal(finished.at(-1),6);
+  assert.equal(sim.count("create"),9); assert.equal(sim.count("catalog"),17);
+  await sim.time.drive(sim.cancel()); assert.equal(sim.tabs.size,2);
+});
+
+test("同一名单页的新任务须等前一个临时标签确实关闭", async () => {
+  const sim = background();
+  await sim.run(shop); // 先在第 2 页留下一个可以复用的已读标签。
+  let closing;
+  const started = new Promise(resolve => {closing = resolve;});
+  const remove = sim.chrome.tabs.remove;
+  sim.chrome.tabs.remove = id => { closing(); return remove(id); }; // 只在旧标签已经进入关闭流程后模拟下一项到达。
+  sim.busy.remove = 2;
+  const release = sim.request({type:"goods-rpc",op:"closeLane",data:{lane:shop.shop.page}});
+  const next = started.then(() => sim.read(shop)); // 相同页码不能越过已经在关闭的标签。
+  const [reply,value] = await sim.time.drive(Promise.all([release,next]));
+  assert.equal(reply.ok,true); assert.equal(value,"已完成");
+  assert.deepEqual(sim.events.filter(op => ["create","remove"].includes(op)),["create","remove","create"]);
+  await sim.time.drive(sim.cancel()); assert.equal(sim.tabs.size,2);
+});
+
+test("九页并发创建期间停止，等待迟到的标签逐个登记，再全部收回", async () => {
+  const sim = background();
+  const create = sim.chrome.tabs.create;
+  let pending = 0;
+  sim.chrome.tabs.create = async options => {
+    const tab = await create(options); // 浏览器已经创建，后台尚未收到新标签 ID。
+    const index = ++pending;
+    await new Promise(resolve => sim.time.globals.setTimeout(resolve,index*100)); // 九个回执错时返回。
+    return tab;
+  };
+  const jobs = Array.from({length:9},(_,index) => sim.read({...shop,shop:{...shop.shop,page:index+1}}));
+  const stop = new Promise(resolve => sim.time.globals.setTimeout(() => resolve(sim.cancel()),50)); // 第一个创建回执之前同时取消九页。
+  const [answers] = await sim.time.drive(Promise.all([Promise.allSettled(jobs),stop]));
+  assert.equal(pending,9); assert.equal(sim.count("remove"),9); // 停止时应等最后一次登记完成。
+  assert.ok(answers.every(item => item.status === "rejected" && /已停止/.test(item.reason.message)));
+  assert.equal(sim.count("enter"),0); assert.equal(sim.tabs.size,2); // 停止后没有迟到的商品读取或遗留的临时页。
+  assert.equal(await sim.run(shop),"已完成"); // 下一次启动也不能被上一轮未释放的操作阻塞。
+  await sim.time.drive(sim.cancel()); assert.equal(sim.tabs.size,2);
+});
