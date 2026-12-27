@@ -22,6 +22,9 @@ function squareStyle() {
     button.stop { color:#9c371e; background:#fff4ee; border-color:#f3c8bb; }
     .launchers { display:inline-flex; gap:6px; align-items:center; }
     .launcher, .launchers a { min-height:32px; font-size:13px; padding:0 11px; }
+    .field.page-field { flex:0 1 92px; min-width:76px; }
+    button.row-jump, a.seller-link { display:inline; padding:0; min-height:0; background:transparent; border:0; border-radius:2px; text-align:left; white-space:normal; text-decoration:underline; text-underline-offset:3px; color:var(--green); }
+    button.row-recheck { display:block; min-height:24px; margin-top:2px; padding:0 3px; border:0; background:transparent; color:var(--green); font-size:12px; text-decoration:underline; text-underline-offset:3px; }
     .icon { width:17px; height:17px; display:block; flex:none; }
     dialog { width:min(1280px, 96vw); max-width:none; height:min(880px, 93dvh); max-height:none; padding:0;
       border:1px solid #c9d9cf; border-radius:17px; background:var(--paper); color:var(--ink); margin:auto;
@@ -90,6 +93,59 @@ function squareStyle() {
     .note { flex:none; padding:9px 23px; min-height:36px; font-size:13px; background:#edf8f2; color:#205b43; gap:6px; }
     .note.error { background:#fff1e8; color:#933c17; }
     .note .stop { margin-left:auto; min-height:29px; }
+    /* 按下时轻微收缩。等待文案覆盖原文字，按钮不改宽，邻近的输入框也不会移动。 */
+    button[data-loading-label] { min-width:6.15em; transition:background-color .14s, scale .14s; }
+    button[data-loading-label]:active:not(:disabled) { scale:.96; }
+    button[aria-busy=true] { --loader-color:var(--green); cursor:progress; opacity:1; text-decoration:none; }
+    button[aria-busy=true]:not(.row-jump) { position:relative; color:transparent; }
+    button.primary[aria-busy=true] { --loader-color:white; background:#15593f; }
+    button[data-loading-label][aria-busy=true] { --loader-left:calc(50% - 1.8em); }
+    button[aria-busy=true]::before {
+      content:""; width:1.1em; height:1.1em; color:var(--loader-color);
+      border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:square-spin .78s linear infinite;
+    }
+    button[aria-busy=true]:not(.row-jump)::before { position:absolute; top:50%; left:var(--loader-left,50%); translate:-50% -50%; }
+    button.row-jump[aria-busy=true]::before { display:inline-block; margin-right:.35em; vertical-align:-.14em; }
+    button[data-loading-label][aria-busy=true]::after {
+      content:attr(data-loading-label); position:absolute; left:50%; translate:calc(-50% + .75em) 0;
+      color:var(--loader-color); font-weight:600;
+    }
+    /* 三种图形在同一个小区域内绘制。关闭动态效果时仍能看见静态图形。 */
+    button[aria-busy=true][data-motion=dots]::before {
+      --dot:radial-gradient(circle closest-side,currentColor 85%,transparent 100%);
+      border:0; border-radius:0; background-image:var(--dot),var(--dot),var(--dot); background-repeat:no-repeat;
+      background-size:28% 28%; background-position:0 50%,50% 50%,100% 50%; animation:square-dots 1.1s ease-in-out infinite;
+    }
+    button[aria-busy=true][data-motion=bars]::before {
+      --bar:linear-gradient(currentColor,currentColor);
+      border:0; border-radius:0; background-image:var(--bar),var(--bar),var(--bar); background-repeat:no-repeat;
+      background-size:20% 48%,20% 90%,20% 62%; background-position:5% 50%,50% 50%,95% 50%; animation:square-bars .92s ease-in-out infinite;
+    }
+    @keyframes square-spin { to { transform:rotate(1turn); } }
+    @keyframes square-dots {
+      0%,80%,100% { background-position:0 60%,50% 60%,100% 60%; }
+      20% { background-position:0 15%,50% 60%,100% 60%; }
+      40% { background-position:0 60%,50% 15%,100% 60%; }
+      60% { background-position:0 60%,50% 60%,100% 15%; }
+    }
+    @keyframes square-bars {
+      0%,100% { background-size:20% 48%,20% 90%,20% 62%; }
+      33% { background-size:20% 64%,20% 38%,20% 94%; }
+      66% { background-size:20% 94%,20% 58%,20% 32%; }
+    }
+    /* 实色进度按已确认页数推进。流光独立播放，排队、等待回包时不虚增已读页数。 */
+    .note { position:relative; column-gap:14px; }
+    .note [role=status] { flex:1 1 12em; overflow-wrap:anywhere; }
+    .batch-meter { display:flex; align-items:center; gap:12px; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .batch-track { width:clamp(90px,19vw,260px); height:6px; background:#cfe6d9; border-radius:8px; overflow:hidden; position:relative; }
+    .batch-fill { height:100%; border-radius:inherit; background:linear-gradient(90deg,#176548,#30a674); transform-origin:left; transition:transform .32s cubic-bezier(.2,.75,.3,1); }
+    .note[data-running] .batch-track::after, .note[data-running]:has(.batch-meter[hidden])::after {
+      content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(100deg,transparent 30%,#ffffffad 50%,transparent 70%);
+      animation:square-sweep 1.45s ease-in-out infinite;
+    }
+    .note[data-running]:has(.batch-meter[hidden]) { overflow:hidden; }
+    .note[data-running]:has(.batch-meter[hidden])::after { top:auto; height:2px; background:linear-gradient(90deg,transparent 25%,#34a678 50%,transparent 75%); }
+    @keyframes square-sweep { from { transform:translateX(-85%); } to { transform:translateX(85%); } }
     .report { padding:18px 23px; flex:1; display:flex; flex-direction:column; gap:10px; }
     .report textarea { flex:1; min-height:160px; padding:16px; resize:none; line-height:1.75; overscroll-behavior:contain; }
     .review { padding:13px 23px; color:#75501a; background:#fff8e9; font-size:13px; }
@@ -145,6 +201,27 @@ function squareStyle() {
       th, td { padding-inline:7px; }
       .grid { flex-basis:155px; }
     }
-    @media(prefers-reduced-motion:reduce) { *, dialog[open] { transition:none; animation:none; } }
+    dialog.square-layout {
+      overscroll-behavior:none; interpolate-size:allow-keywords;
+      transition:width .22s cubic-bezier(.2,.72,.25,1),height .22s cubic-bezier(.2,.72,.25,1),border-radius .22s ease;
+    }
+    dialog.square-maximized { width:100%; height:100dvh; border-radius:0; border-color:transparent; }
+    .square-layout .query, .square-layout .filters {
+      flex:none; height:auto; overflow:clip;
+      transition:height .2s ease,padding-block .2s ease,opacity .16s ease;
+    }
+    .square-results-only .query, .square-results-only .filters {
+      height:0; padding-block:0; border-block:0; opacity:0; visibility:hidden; pointer-events:none;
+    }
+    .square-results-only .conditions-toggle { display:none; }
+    .square-results-only .grid { flex:1 1 0; min-height:0; }
+    .square-results-only header { padding-block:7px; }
+    .square-results-only .bar, .square-results-only footer { padding-block:5px; }
+    .square-layout footer, .square-layout .receipt { overscroll-behavior:contain; }
+    @media(prefers-reduced-motion:reduce) {
+      *, *::before, *::after { transition:none!important; animation:none!important; }
+      button[data-loading-label]:active:not(:disabled) { scale:1; }
+      .note[data-running] .batch-track::after, .note[data-running]:has(.batch-meter[hidden])::after { display:none; }
+    }
   `; // 样式只引用系统字体和本地绘制的图标。
 }

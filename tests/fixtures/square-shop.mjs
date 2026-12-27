@@ -1,3 +1,24 @@
+// 新版 Node 使用原生 Web Locks，旧版 Node 用同名独占队列模拟多个同源标签页。
+export function squareTestNavigator() {
+  if (globalThis.navigator?.locks?.request) return { locks: globalThis.navigator.locks }; // 仅提供被测浏览器接口。
+  const queues = new Map(); // 不同名字的锁分别排队，共用这一对象的模拟页面才共享同一队列。
+  function request(name, { signal }, callback) {
+    return new Promise((resolve, reject) => {
+      signal.throwIfAborted(); // 已取消的请求不会加入队列。
+      const cancel = () => reject(signal.reason); // 排队期间取消无需等到前项释放。
+      signal.addEventListener("abort", cancel, { once: true }); // 只监听本次排队。
+      const previous = queues.get(name) || Promise.resolve(); // 等待之前持有相同名字的锁。
+      const next = previous.then(async () => {
+        signal.removeEventListener("abort", cancel); // 获锁以后，取消由实际回调处理。
+        try { signal.throwIfAborted(); resolve(await callback({ name })); } // 回调兑现后才能向下放行。
+        catch (error) { reject(error); } // 当前项出错不影响之后排队的页面。
+      });
+      queues.set(name, next); // 更新同一锁的队尾，测试结束即可丢弃整个模拟器。
+    });
+  }
+  return { locks: { request } }; // 向 VM 暴露与浏览器相同的嵌套接口。
+}
+
 // 纯内存模拟店铺，既没有真实账号，也不会访问任何网站。
 export function mockSquareShop() {
   const state = {

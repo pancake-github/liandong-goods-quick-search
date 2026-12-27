@@ -83,6 +83,26 @@ function createSquareCatalog() {
     return integer(item.category_id ?? item.goods_category_id ?? item.categoryId ?? item.cate_id ?? item.category?.id ?? item.category?.value ?? item.category); // 分类名不会被强制转成数字。
   }
 
+  function merchantIdentity(item) {
+    const nested = integer(item?.user?.id), owner = integer(item?.user_id); // 同时提供两个编号时，只有一致才可用于定位。
+    const merchantId = nested && owner && nested !== owner ? null : (nested || owner || null); // 名片编号与商家编号并非同一字段。
+    const raw = item?.user?.agent_key; // 这是官网“查看商品”跳转时实际使用的对接码。
+    const key = typeof raw === "string" ? raw.trim() : (Number.isSafeInteger(raw) && raw >= 0 ? String(raw) : ""); // 保留文本对接码前面的零。
+    const agentKey = key && key.length <= 256 && !/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(key) ? key : ""; // 不把任意说明文字解析为对接码。
+    return { merchantId, agentKey }; // 只留下商家身份，不保留原始账号对象。
+  }
+
+  function merchantRow(item, page, slot) {
+    const nickname = item?.user?.nickname; // 空昵称也可能是有效的官网名片。
+    const name = Number.isSafeInteger(nickname) ? String(nickname) : clean(nickname); // 数字昵称按官网文字展示。
+    const { merchantId, agentKey } = merchantIdentity(item); // 能跳转的名片以官网对接码确定商家。
+    const cardId = integer(item?.id); // 仅当没有商家标识时，用该条名片的真实编号区分记录。
+    const id = agentKey ? "agent:" + agentKey : merchantId ? "user:" + merchantId : cardId ? "card:" + cardId : "";
+    if (!id && !name) return null; // 连名称或标识都没有时，只略过这张名片。
+    return { kind: "merchant", id: id || "position:" + page + ":" + slot, name: name || "官网未提供昵称", merchant: name, merchantId, agentKey, page, // 页内位置仅用于展示，不生成商家入口。
+      goodsCount: integer(item.goods_count), description: clean(item.title) }; // 仅保留广场名片上的商品数和简介。
+  }
+
   function row(item, query, page, index) {
     const id = integer(item?.id); // 后续选择、对接及修改都使用站内商品编号。
     const name = clean(item?.name); // 商品名可能来自其他商家，只作为文字使用。
@@ -99,6 +119,7 @@ function createSquareCatalog() {
       id, name, type, page, category, linked, availability, // 只保留展示、筛选和核对所需字段。
       label: index.get(category) || direct || (category === 0 ? "未分类" : category ? "分类 #" + category : "未提供"), // 无名称时展示真实编号。
       merchant: source ? clean(item.user?.nickname) : "", // 不索取联系方式或用户资料。
+      ...(source ? { ...merchantIdentity(item), sourceLink: itemLink(item.link) } : {}), // 原商品链接可用于核对官网行，不能用本店代销链接定位货源。
       price: price !== null && price >= 0 ? price : null, // 负价不参与计算。
       stock: availability === "na" ? "无需库存" : stock === null ? "未提供" : String(stock), // 报表也用这个显示值。
       state: listed(item), // 与库存独立，避免把售罄理解为下架。
@@ -138,5 +159,5 @@ function createSquareCatalog() {
       "链接：" + (itemLink(item.link) || "未提供") // 再次校验，绝不输出带登录参数的链接。
     ].join("\n")).join("\n──────────────────\n"); // 商品之间只有一条分隔线。
   }
-  return { types, clean, integer, cents, display, adjust, listed, itemLink, categories, categoryId, row, filter, report }; // 向界面和业务层提供纯函数。
+  return { types, clean, integer, cents, display, adjust, listed, itemLink, categories, categoryId, row, merchantRow, filter, report }; // 向界面和业务层提供纯函数。
 }

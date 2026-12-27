@@ -1,10 +1,10 @@
 :root {
   color-scheme: light;
-  --paper: #f4f7f0;
-  --ink: #152d25;
-  --muted: #4d6258;
-  --line: #cbd8cb;
-  --accent: #24553f;
+  --paper: #fffdf8;
+  --ink: #19194e;
+  --muted: #4f5271;
+  --line: #dbddf0;
+  --accent: #4135b9;
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
@@ -21,7 +21,7 @@ body {
 a { color: var(--accent); }
 
 a:focus-visible {
-  outline: 2px solid #0f734c;
+  outline: 2px solid #7141d9;
   outline-offset: 5px;
   border-radius: 3px;
 }
@@ -62,19 +62,20 @@ a:focus-visible {
   height: 2rem;
   place-items: center;
   color: #fff;
-  background: var(--ink);
-  border-radius: 7px;
+  background: var(--accent);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 #ffda59;
 }
 
 nav a, .footer-content a { text-underline-offset: 0.25em; }
-nav a:hover, .footer-content a:hover, .text-link:hover { color: #0a6e45; }
+nav a:hover, .footer-content a:hover, .text-link:hover { color: #6644d3; }
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.97fr);
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.28fr);
   align-items: center;
-  gap: clamp(2rem, 5vw, 5rem);
-  padding-block: clamp(3rem, 8vw, 7.25rem);
+  gap: clamp(1.6rem, 3vw, 3.3rem);
+  padding-block: clamp(2.5rem, 6vw, 5.4rem);
 }
 
 .eyebrow {
@@ -89,7 +90,7 @@ h1, h2, h3 { line-height: 1.22; }
 
 h1 {
   margin: 0;
-  font-size: clamp(2.3rem, 5.6vw, 4.6rem);
+  font-size: clamp(2.25rem, 5vw, 4.2rem);
   letter-spacing: -0.04em;
 }
 
@@ -118,50 +119,33 @@ h1 {
 }
 
 .primary { color: white; background: var(--accent); }
-.primary:hover { background: #183e2d; }
+.primary:hover { background: #2f2687; }
 .secondary { background: #fff; border-color: var(--line); }
-.secondary:hover { background: #e9f2e8; }
+.secondary:hover { background: #efedff; }
 
-.preview {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
+/* 与图中的黄色标注对应，文字仍可选择和搜索。 */
+h1 span { background: linear-gradient(transparent 80%, #ffe767 80% 96%, transparent 96%); }
+
+.preview { min-width: 0; margin: 0; }
+
+.illustration {
+  display: block;
+  border-radius: 14px;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 20px 48px -34px #24553f8c;
+  padding: clamp(0.3rem, 1vw, 0.75rem);
+  box-shadow: 0 6px 0 #eae8ff;
+  cursor: zoom-in;
 }
+
+.illustration:hover { border-color: var(--accent); }
+.illustration img { display: block; width: 100%; height: auto; }
 
 .preview figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.2rem 0.6rem;
-  padding: 1rem clamp(0.8rem, 2vw, 1.4rem);
-}
-
-.preview figcaption span, .preview-foot { color: var(--muted); font-size: 0.82rem; }
-
-.preview table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  font-size: clamp(0.76rem, 1.65vw, 0.92rem);
-}
-
-.preview th, .preview td {
-  padding: 0.75rem clamp(0.45rem, 1.5vw, 1.4rem);
-  border-top: 1px solid #e0e8dd;
-}
-
-.preview th { background: #edf3ea; }
-.preview td:nth-child(2) { font-variant-numeric: tabular-nums; }
-.preview td:last-child { color: var(--accent); }
-.preview-foot {
-  margin: 0;
-  padding: 0.85rem clamp(0.8rem, 2vw, 1.4rem);
-  border-top: 1px solid #e0e8dd;
+  color: var(--muted);
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.86rem;
 }
 
 .section {
@@ -171,51 +155,65 @@ h1 {
 }
 
 h2 {
-  margin: 0 0 1.2rem;
+  margin: 0 0 1rem;
   font-size: clamp(1.55rem, 3vw, 2.2rem);
   letter-spacing: -0.025em;
 }
 
-.tools-grid, .install {
+h3 {
+  margin: 0;
+  line-height: 1.45;
+  font-size: clamp(1.3rem, 2.3vw, 1.7rem);
+}
+
+.summary { margin: 0; }
+.summary, .lesson p:not(.eyebrow), .install p, .usage dd, .footer-content p { color: var(--muted); }
+.lesson, .install {
   display: grid;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.28fr);
+  gap: clamp(1.6rem, 4vw, 3.5rem);
+  align-items: center;
 }
 
-.tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* 三款扩展等宽陈列。 */
+.lesson {
+  padding-block: clamp(2rem, 4vw, 3.5rem);
+  scroll-margin-top: 1rem;
+}
+.lesson + .lesson { border-top: 1px dashed #c1bfe8; }
+.lesson:last-child { padding-bottom: 0; }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  padding: clamp(1.1rem, 3vw, 1.8rem);
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+.lesson .eyebrow {
+  display: inline-block;
+  padding: 0.15rem 0.75rem;
+  border-radius: 2rem;
+  color: var(--ink);
+  background: #d8eaff;
 }
 
-.card h3 { margin: 0; font-size: 1.25rem; }
-.card p, .install p, .usage dd, .footer-content p { color: var(--muted); }
-.card p { margin-block: 0.65rem; }
-.card ul { margin: 0 0 1.2rem; padding-inline-start: 1.25em; }
-.card li + li, .install li + li { margin-top: 0.5rem; }
-.card .text-link { margin-top: auto; align-self: start; }
+.lesson:nth-of-type(2) .eyebrow { background: #ffe8a3; }
+.lesson:nth-of-type(3) .eyebrow { background: #c8f6e5; }
+.sources { display: flex; gap: 0.35rem 1.2rem; flex-wrap: wrap; }
 .text-link { font-weight: 700; text-underline-offset: 0.25em; }
 
-.install { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); }
-.install p { margin-top: 0; }
-.install ol { margin: 0; padding-inline-start: 1.7em; }
+.install ol { margin: 0; padding-inline-start: 1.5em; }
 .install li { padding-inline-start: 0.3em; }
+.install li + li { margin-top: 0.5rem; }
 .install li::marker { color: var(--accent); font-weight: 700; }
+.folders { display: grid; gap: 0.4rem; margin: 1rem 0; }
+.folders div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.7rem; }
+.folders dt { min-width: 5.6em; font-weight: 700; }
+.folders dd { margin: 0; min-width: 0; }
 
 code {
   overflow-wrap: anywhere;
   padding: 0.1em 0.25em;
-  background: #e5ece2;
-  border-radius: 3px;
+  background: #edeaff;
+  border-radius: 4px;
   font-size: 0.93em;
 }
 
 .usage dl { margin-block: 0 1.2rem; }
-.usage dl div + div { margin-top: 0.85rem; }
+.usage dl div + div { margin-top: 1rem; }
 .usage dt { font-weight: 700; }
 .usage dd { margin: 0.15rem 0 0; }
 
@@ -223,15 +221,14 @@ code {
 .footer-content p { margin: 0; }
 
 @media (max-width: 54rem) {
-  .tools-grid { grid-template-columns: minmax(0, 1fr); } /* 窄屏保持说明文字可读。 */
-}
-
-@media (max-width: 48rem) {
-  .container { width: calc(100% - 2rem); }
-  .hero, .install { grid-template-columns: minmax(0, 1fr); }
-  .install { gap: 1.4rem; }
+  .container { width: min(100% - 2rem, 43rem); }
+  .hero, .lesson, .install { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
+  .lead { max-width: none; }
+  .hero h1 { font-size: clamp(2rem, 9vw, 3.4rem); }
+  .preview figcaption { text-align: left; }
 }
 
 @media (max-width: 28rem) {
   nav { gap: 0.3rem 0.85rem; font-size: 0.9rem; }
+  .button { padding-inline: 0.75rem; }
 }

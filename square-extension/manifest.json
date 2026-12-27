@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "链动货源广场",
-  "version": "1.1.1",
+  "version": "1.2.6",
   "description": "链动小铺货源广场增强搜索、筛选与对接，店铺商品批量改价、分类、上下架和文字报表。提交前逐项预览，仅连接链动小铺。",
+  "background": { "service_worker": "square-navigation.js" },
   "icons": {
     "16": "icon16.png",
     "32": "icon32.png",
@@ -14,7 +15,7 @@
       "matches": ["https://wzyp.cn/merchant/*"],
       "js": [
         "menu.js", "catalog.js", "client.js", "workflow.js",
-        "style.js", "view.js", "review.js", "panel.js", "tools.js", "entry.js"
+        "style.js", "view.js", "review.js", "square-window.js", "square-layout.js", "square-navigation.js", "panel.js", "tools.js", "entry.js"
       ],
       "run_at": "document_idle",
       "all_frames": false

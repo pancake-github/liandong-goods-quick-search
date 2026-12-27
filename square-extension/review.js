@@ -13,7 +13,7 @@ function showSquareReport(panel, items) {
     const n = await tasks.enrich(items, "link", batch.groups, signal, progress); // 只有明确请求时才向站点逐项补读。
     refresh(); // 使用可验证的新链接。
     notify("已补齐 " + n + " 个链接。其余未提供的地址不会猜测。"); // 告知实际结果。
-  }, false, refresh));
+  }, false, refresh, fill)); // 补读官网链接时在原按钮上显示等待状态。
   const copy = button("复制报表", "primary", async () => {
     try {
       await navigator.clipboard.writeText(content.value); // 不读取用户原剪贴板，不申请额外权限。
@@ -76,7 +76,7 @@ function showSquareReview(panel, items) {
         if (change.groupChanged) { current.category = confirmed.category; current.label = confirmed.label; } // 更新实际分类路径。
       }
       showSquareReceipt(panel, confirmed, result); // 不直接把一个 HTTP 响应当作全部成功。
-    }, true);
+    }, true, null, submit); // 确认后等待核对和回执的过程中显示本次操作的动效。
   });
 
   function paint() {

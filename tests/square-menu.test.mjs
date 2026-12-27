@@ -58,7 +58,7 @@ function fixture(url = apply, { top = true, navigation = true } = {}) {
   }
   const redraw = () => { for (const fn of [...observers]) fn(); paint(); }; // 先通知变化，再绘制一帧。
   const go = path => { window.location = new URL(path, apply); window.navigation?.dispatchEvent(new Event("currententrychange")); }; // 不产生网络访问。
-  const context = createContext({ window, document, AbortController, MutationObserver, URLSearchParams }); // 没有网络、扩展 API 或持久化存储。
+  const context = createContext({ window, document, AbortController, MutationObserver, URL, URLSearchParams }); // 没有网络、扩展 API 或持久化存储。
   const inject = () => { for (const file of manifest.content_scripts[0].js) runInContext(load(file).toString(), context); }; // 与清单一致。
   inject(); // 首次进入。
   paint(); // 等待第一帧。
@@ -69,7 +69,8 @@ test("广场是独立扩展，仅匹配链动商家后台且不申请额外权�
   assert.equal(manifest.manifest_version, 3); // 确认扩展格式。
   assert.deepEqual(manifest.content_scripts.map(item => item.matches), [["https://wzyp.cn/merchant/*"]]); // 限制站点。
   assert.equal(manifest.content_scripts[0].all_frames, false); // 不注入子框架。
-  for (const key of ["background", "host_permissions", "permissions", "externally_connectable"]) assert.equal(manifest[key], undefined); // 不启动后台或开放消息口。
+  assert.deepEqual(manifest.background, { service_worker: "square-navigation.js" }); // 用独立后台把定位信息交给对应的目标标签页。
+  for (const key of ["host_permissions", "permissions", "externally_connectable"]) assert.equal(manifest[key], undefined); // 不新增站点权限或外部通信入口。
   for (const [size, file] of Object.entries(manifest.icons)) {
     const png = load(file); // 检查安装需要的四种图标。
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [+size, +size]); // 图片尺寸与清单相符。

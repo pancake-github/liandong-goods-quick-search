@@ -2,16 +2,23 @@
 function createSquareTasks(route, model, call) {
   "use strict"; // 每个面板使用独立的查询与确认记录。
   const source = route === "square"; // 广场和店铺采用不同的字段与操作。
-  const pageSize = 50; // 与站内列表接口支持的分页单位保持一致。
+  const pageSizeFor = type => source && type === "merchant" ? 20 : 50; // 商品搜索和店铺列表每次取 50 件，商家名片仍按官网每页 20 家。
   const proposals = new WeakSet(); // 只允许执行本面板生成且尚未消费的预览。
 
-  function query(type, text, group) {
-    if (!Object.hasOwn(model.types, type)) throw new Error("请重新选择商品类型。"); // 不拼接未识别的类型。
+  function query(type, text, group, startPage = 1, endPage = null) {
+    const merchants = source && type === "merchant"; // 商家名片有独立列表，不通过无关键词的商品检索获得。
+    if (!merchants && !Object.hasOwn(model.types, type)) throw new Error("请重新选择商品类型。"); // 不拼接未识别的类型。
     const keyword = model.clean(text); // 去除多余空白，保留用户输入的实际词语。
-    if (source && !keyword) throw new Error("请先输入要在广场搜索的商品名称。"); // 防止无条件遍历货源广场。
+    if (source && !merchants && !keyword) throw new Error("按商品类型搜索需要输入商品名称，留空可选择读取商家。"); // 与广场商品搜索的官网规则一致。
     const category = !source && group ? model.integer(group) : null; // 只在店铺页面提交分类条件。
     if (!source && group && !category) throw new Error("请选择有效的商品分类。"); // 无效编号不能退化为搜索全部。
-    return Object.freeze({ mode: source ? "square" : "goods", type, keyword, category }); // 后续翻页和核对始终使用原查询。
+    const first = startPage === "" ? 1 : model.integer(startPage); // 留空起始页表示从第一页开始。
+    const last = endPage === "" || endPage == null ? null : model.integer(endPage); // 无结束页时允许分批继续到官网末页。
+    const pageSize = pageSizeFor(type); // 页码与每页件数一起保存，切换搜索对象后仍能准确回查原页。
+    if (!first || !Number.isSafeInteger(first * pageSize) || (endPage != null && endPage !== "" && (!last || last < first || !Number.isSafeInteger(last * pageSize)))) {
+      throw new Error("起始页和结束页需为正整数，结束页不能小于起始页。"); // 无效页段在发送请求前提示。
+    }
+    return Object.freeze({ mode: merchants ? "merchants" : source ? "square" : "goods", type, keyword, category, startPage: first, endPage: last, pageSize }); // 续读固定在同一查询及页段。
   }
 
   async function groups(type, signal) {
@@ -20,38 +27,74 @@ function createSquareTasks(route, model, call) {
     return model.categories(Array.isArray(result) ? result : result?.list); // 转成只含分类编号与完整名称的表。
   }
 
-  async function page(q, current, index, signal) {
-    const paging = { current, pageSize, goods_type: q.type }; // 只发送当前请求需要的分页参数。
-    const args = source ? { ...paging, keywords: q.keyword, name: "" }
-      : { ...paging, name: q.keyword, status: 999, is_proxy: route.slice(-1) }; // 店铺查询保留全部状态，用本地条件随时切换。
+  async function page(q, current, index, signal, { unknownOnInvalidPage = false } = {}) {
+    const merchants = q.mode === "merchants"; // 商家名片分页与商品搜索不共用接口。
+    const { pageSize } = q; // 首次读取、续读、单行核对和批量核价都使用原查询的分页方式。
+    const paging = { current, pageSize }; // 本地展示页和官网原表定位不参与这里的计算。
+    const args = merchants ? { ...paging, tags_id: 0 } : source ? { ...paging, goods_type: q.type, keywords: q.keyword, name: "" }
+      : { ...paging, goods_type: q.type, name: q.keyword, status: 999, is_proxy: route.slice(-1) }; // 店铺查询保留全部状态，用本地条件随时切换。
     if (q.category) args.category_id = q.category; // 只在选择了具体分类时发送。
-    const data = await call(source ? "search" : "inventory", args, signal); // 一页一请求，不开新标签。
-    if (!Array.isArray(data?.list)) throw new Error("商品列表格式与预期不符，已停止读取。"); // 结构变化时不显示错误的“零件”。
-    if (data.current != null && model.integer(data.current) !== current) throw new Error("返回页码不符，已保留确认过的页面。"); // 拒绝错页。
-    const rows = data.list.map(item => model.row(item, q, current, index)); // 先完整核对此页再交给界面。
-    const total = model.integer(data.total); // 某些查询没有返回总数。
-    if (!rows.length && current === 1 && total > 0) throw new Error("官网返回空页，与商品总数不符。"); // 不擅自判定读完。
-    if (new Set(rows.map(item => item.id)).size !== rows.length) throw new Error("同一页出现重复商品编号，已停止。"); // 避免错误选择。
-    return { rows, total }; // 不保留或传递返回包中的其他账号字段。
+    const data = await call(merchants ? "merchants" : source ? "search" : "inventory", args, signal); // 一页一请求，不开新标签。
+    try {
+      if (!Array.isArray(data?.list)) throw new Error((merchants ? "商家" : "商品") + "列表格式与预期不符，已停止读取。"); // 结构变化时不显示错误的空列表。
+      if (data.current != null && model.integer(data.current) !== current) throw new Error("返回页码不符，已保留确认过的页面。"); // 拒绝错页。
+      const received = data.list.length; // 末页与空页按官网实际返回的名片数判断。
+      const total = model.integer(data.total); // 某些查询没有返回总数。
+      if (q.mode === "square") {
+        const declared = data.pageSize ?? data.page_size ?? data.per_page; // 部分回包会明确给出服务端实际采用的页大小。
+        const expected = total === null ? null : Math.max(0, Math.min(pageSize, total - (current - 1) * pageSize)); // 末页只应返回余下的商品。
+        if ((declared != null && model.integer(declared) !== pageSize) || received > pageSize || (expected !== null && received !== expected)) {
+          throw new Error("官网返回的商品数量与搜索分页不符，第 " + current + " 页未计入，已停止读取。"); // 不能把截短的中间页当作末页，也不自动重试。
+        }
+      }
+      const rows = merchants ? data.list.map((item, slot) => model.merchantRow(item, current, slot + 1)).filter(Boolean)
+        : data.list.map(item => model.row(item, q, current, index)); // 仅商家名片可按行跳过缺项。
+      if (!received && total !== null && (current - 1) * pageSize < total) throw new Error("官网返回空页，与列表总数不符。"); // 收到空响应时保留原进度供续读。
+      if (new Set(rows.map(item => item.id)).size !== rows.length) throw new Error("同一页出现重复记录，已停止。"); // 避免同一商家或商品重复计数。
+      return { rows, total, received }; // 只带回用于判断末页和统计缺项的数量。
+    } catch (error) {
+      if (unknownOnInvalidPage) return null; // 单件核对遇到错页、重复编号或异常列表时，保留待核实状态。
+      throw error; // 正常读取和批量操作继续给出原来的具体错误。
+    }
+  }
+
+  async function checkLink(q, item, signal) {
+    signal.throwIfAborted(); // 关闭面板后不发起新的复核。
+    if (!source || q?.mode !== "square" || !Object.hasOwn(model.types, q.type) || !q.keyword ||
+        !item || item.type !== q.type || !Number.isSafeInteger(item.id) || item.id < 1 || !item.name ||
+        !Number.isSafeInteger(item.page) || item.page < (q.startPage ?? 1) || (q.endPage != null && item.page > q.endPage)) return "unknown"; // 只接收本次广场商品查询中的原记录。
+    const lastPage = await page(q, item.page, new Map(), signal, { unknownOnInvalidPage: true }); // 只读取命中商品的原始页，沿用当时的查询类型和关键词。
+    signal.throwIfAborted(); // 切换账号或关闭工作台后不消费旧结果。
+    const fresh = lastPage?.rows.find(row => row.id === item.id); // page 已核实同一页编号唯一，同名商品不能替代原商品。
+    if (!fresh || fresh.name !== item.name || fresh.type !== item.type) return "unknown"; // 移页、改名或类型冲突均不能判断对接结果。
+    if (item.merchantId && fresh.merchantId !== item.merchantId) return "unknown"; // 已掌握的官方商家编号必须继续匹配。
+    if (item.agentKey && fresh.agentKey && fresh.agentKey !== item.agentKey) return "unknown"; // 搜索记录未返回对接码时仍可按唯一商品编号核验。
+    if (item.sourceLink && fresh.sourceLink && fresh.sourceLink.replace(/\/$/u, "") !== item.sourceLink.replace(/\/$/u, "")) return "unknown"; // 官网页地址末尾的斜线不改变商品身份。
+    return fresh.linked; // 单件核对沿用官网的已对接、未对接、未提供三种状态。
   }
 
   async function read(batch, count, signal, progress) {
     if (!Number.isInteger(count) || count < 1 || count > 20) throw new Error("每次可选 1 至 20 页。"); // 限制一次任务规模。
     const known = new Set(batch.rows.map(item => item.id)); // 续读只接在原来确认的页后面。
+    const { startPage = 1, endPage = null, mode, pageSize } = batch.query; // 用同一次查询的页长判定末页，包含续读和指定区间。
     for (let i = 0; i < count && !batch.done; i++) {
       signal.throwIfAborted(); // 只在用户明确继续时才重启。
-      const current = batch.through + 1; // 从第一张未确认的页面开始。
+      const current = Math.max(startPage, batch.through + 1); // 可直接从指定页开始，避免先访问前面无关的名片或商品。
       progress("正在读取第 " + current + " 页"); // 显示真实页码。
-      const { rows, total } = await page(batch.query, current, batch.groups, signal); // 不并发获取。
+      const { rows, total, received } = await page(batch.query, current, batch.groups, signal); // 不并发获取。
       signal.throwIfAborted(); // 等待时关闭面板则丢弃这次回包。
-      if (rows.some(item => known.has(item.id))) throw new Error("相邻页面有重复商品，可能是排序变化，请重新查询。"); // 商品边界变化时不合并错页。
-      if (!rows.length && total !== null && total > known.size) throw new Error("官网仍有商品但本页为空，已暂停。"); // 不把缺页当作读完。
+      if (rows.some(item => known.has(item.id))) throw new Error("分页中出现重复记录，官网排序可能已变化，请重新查询。"); // 页边界变化时不合并错页。
+      if (total !== null && !received && current > Math.max(1, Math.ceil(total / pageSize))) {
+        batch.total = total; batch.done = true; // 范围超出官网实际页数时不计入空页，不继续请求。
+        throw new Error("第 " + current + " 页已超出官网列表范围，共 " + Math.ceil(total / pageSize) + " 页。"); // 提示用户调整起始页。
+      }
       rows.forEach(item => known.add(item.id)); // 已检查过的页只计一次。
       batch.rows.push(...rows); // 新结果追加到本次查询，保持原顺序。
+      if (mode === "merchants") batch.skippedMerchants = (batch.skippedMerchants || 0) + received - rows.length; // 与页码一起提交，重试不重复累计。
       batch.through = current; // 只有成功页才推进续读位置。
       batch.total = total; // 与已读数分开展示。
-      batch.done = !rows.length || (total !== null ? known.size >= total : rows.length < pageSize); // 网站明确给总数时以该总数为准。
-      progress("已读 " + current + " 页，共 " + known.size + " 件"); // 允许用户在下一页等待期间停止。
+      batch.done = current === endPage || !received || (total !== null ? current >= Math.ceil(total / pageSize) : received < pageSize); // 缺项不缩短原始页长，继续读取下一页。
+      progress("已读第 " + startPage + " 至 " + current + " 页，共 " + known.size + (mode === "merchants" ? " 家" : " 件")); // 汇报本次页段内实际确认的记录数。
     }
   }
 
@@ -87,6 +130,7 @@ function createSquareTasks(route, model, call) {
   }
 
   function preview(items, batch, options) {
+    if (batch.query?.mode === "merchants") throw new Error("商家名片仅用于浏览，请选择具体商品对接。"); // 商家名片标识不能交给商品写接口。
     if (!items.length) throw new Error("请先选择商品。"); // 空选择不触发操作。
     const ids = new Set(items.map(item => item.id)); // 同一个商品只能参与一次。
     if (ids.size !== items.length || items.some(item => !batch.rows.includes(item))) throw new Error("选择已失效，请重新勾选。"); // 不接受上一轮搜索的数据。
@@ -201,5 +245,5 @@ function createSquareTasks(route, model, call) {
       return finish(current + " · " + (signal.aborted ? "已停止，后续操作没有继续发送。" : error.message)); // 保留已完成项、未核实项和未提交项。
     }
   }
-  return { query, groups, read, enrich, preview, execute }; // 不暴露任意写接口给界面。
+  return { pageSizeFor, query, groups, read, checkLink, enrich, preview, execute }; // 查询前即可提示不同搜索对象的每页数量。
 }

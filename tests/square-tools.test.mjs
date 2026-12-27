@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"; // 从待安装目录读取实际代码�
 import test from "node:test"; // 测试在当前进程内独立执行。
 import { createContext, runInContext } from "node:vm"; // 为每次测试构造隔离的商家页面。
 import { webcrypto } from "node:crypto"; // 使用浏览器等价标准接口判断模拟会话变化。
-import { mockSquareShop } from "./fixtures/square-shop.mjs"; // 纯内存模拟，不访问任何网站。
+import { mockSquareShop, squareTestNavigator } from "./fixtures/square-shop.mjs"; // 测试店铺和锁均不访问网络。
 
 const load = name => readFileSync(new URL("../square-extension/" + name, import.meta.url), "utf8"); // 不依赖当前命令目录。
 const manifest = JSON.parse(load("manifest.json")); // 按发布清单检查打包文件。
@@ -13,7 +13,7 @@ const goods = "https://wzyp.cn/merchant/goods/list?is_proxy=1"; // 商品管理�
 const signal = () => new AbortController().signal; // 每个测试生成独立停止信号。
 const noop = () => {}; // 测试默认不输出商品资料。
 
-function setup(url = square) {
+function setup(url = square, navigator = squareTestNavigator()) {
   const site = mockSquareShop(); // 一个测试一个虚构店铺。
   let now = 10000; // 整体使用虚拟时钟，不等待真实网络或故意触发平台限制。
   const times = []; // 校验间隔及请求顺序。
@@ -23,7 +23,7 @@ function setup(url = square) {
     fetch: (...args) => { times.push(now); return site.fetch(...args); } // 即使实现出错也只进模拟函数。
   };
   const context = createContext({
-    window: win, URL, URLSearchParams, AbortController, TextEncoder, crypto: webcrypto, // 不提供真实浏览器或联网能力。
+    window: win, navigator, URL, URLSearchParams, AbortController, TextEncoder, crypto: webcrypto, // 仅模拟同源锁与网页所需的标准接口。
     Date: { now: () => now }, clearTimeout, // 控制调用间隔。
     setTimeout(callback, ms) {
       if (ms >= 15000) return setTimeout(callback, ms); // 响应超时仍真实生效，能暴露未释放计时器。
@@ -51,7 +51,8 @@ test("首次独立读取分类和切换类型时，提示数量与可选分类�
   function element() {
     const events = new Map(); // 只模拟测试会用到的原生事件。
     return {
-      value: "", children: [], append(...nodes) { this.children.push(...nodes); }, setAttribute: noop, // 允许拼装真实表单。
+      value: "", children: [], append(...nodes) { this.children.push(...nodes); }, // 允许拼装真实表单。
+      setAttribute(name, value) { this[name] = value; }, getAttribute(name) { return this[name] ?? null; }, // 与面板一致地读写按钮状态。
       replaceChildren(...nodes) { this.children = nodes; this.value = nodes[0]?.value || ""; }, // 重建选项后默认选第一项。
       addEventListener(type, handler) { events.set(type, handler); }, // 保存真实的搜索与类型切换行为。
       change() { events.get("change")(); } // 手动触发选择更新。
@@ -67,7 +68,7 @@ test("首次独立读取分类和切换类型时，提示数量与可选分类�
   view.empty = element; // 省略空结果插图。
   const notify = text => { status = text; }; // 对照分类总数和工作台提示。
   const run = async (job, edit, after) => { assert.equal(edit, false); await job(signal(), notify); after(); }; // 使用真实读取任务和渲染回调。
-  context.createSquareResults({ view, source: false, tasks, model, batch, screen: noop, run, notify }); // 构建尚未查询的商品面板。
+  context.createSquareResults({ view, source: false, tasks, model, batch, screen: noop, run, notify, footer: element() }); // 构建尚未查询的商品面板。
   const read = controls.get("读取分类"), type = controls.get("商品类型"), categories = controls.get("筛选分类"); // 操作正式入口。
   await read(); // 首次只查询分类，尚无商品结果。
   assert.equal(categories.children.length, 5); // 四个实际分类和一个全部选项。
@@ -88,13 +89,17 @@ test("首次独立读取分类和切换类型时，提示数量与可选分类�
   assert.deepEqual(site.calls.map(call => call.args.goods_type), ["card", "article"]); // 全程只发两次分类请求。
 });
 
-test("运行包只含本地内容脚本，同源请求集中在唯一的站点适配层", () => {
+test("运行包只含本地脚本，标签间定位与同源请求各有固定入口", () => {
   assert.equal(files.at(-1), "entry.js"); // 所有界面依赖先于启动入口加载。
-  assert.equal(manifest.version, "1.1.1"); // 核实待加载的版本号。
-  assert.deepEqual(Object.keys(manifest).sort(), ["content_scripts", "description", "icons", "manifest_version", "name", "version"]); // 无后台、消息、网络和剪贴板权限。
+  assert.equal(manifest.version, "1.2.6"); // 核实待加载的版本号。
+  assert.deepEqual(Object.keys(manifest).sort(), ["background", "content_scripts", "description", "icons", "manifest_version", "name", "version"]); // 标签间导航无需额外权限。
   for (const file of files) {
     const source = load(file); // 所有清单脚本必须实际存在。
-    assert.doesNotMatch(source, /(?:\beval\s*\(|\bFunction\s*\(|innerHTML|outerHTML|insertAdjacentHTML|XMLHttpRequest|WebSocket|sendBeacon|EventSource|document\.cookie|sessionStorage|chrome\.|postMessage|importScripts|clipboard\.read|\.setItem\(|console\.)/u); // 检查常见动态代码、HTML 注入和数据出口。
+    let inspected = source; // 仅排除两处明确允许的扩展内部操作，继续检查其余代码。
+    if (file === "square-navigation.js") inspected = inspected.replace('typeof importScripts === "function"', "true").replace('importScripts("square-window.js")', ""); // 后台只装载这一份打包的本地窗口模块。
+    if (file === "square-window.js") inspected = inspected.replace(/\b(?:channel|port)\.postMessage\(/gu, "("); // 仅允许扩展自身的 Port 传递窗口状态。
+    assert.doesNotMatch(inspected, /(?:\beval\s*\(|\bFunction\s*\(|innerHTML|outerHTML|insertAdjacentHTML|XMLHttpRequest|WebSocket|sendBeacon|EventSource|document\.cookie|sessionStorage|postMessage|importScripts|clipboard\.read|\.setItem\(|console\.)/u); // 检查动态代码、HTML 注入和数据出口。
+    if (!["square-navigation.js", "square-window.js"].includes(file)) assert.doesNotMatch(source, /chrome\./u); // 扩展接口仅用于站内导航和当前窗口全屏。
     if (file !== "client.js") assert.doesNotMatch(source, /(?:\bfetch\s*\(|localStorage|Merchant-Token|\.getItem\(|event\.(?:oldValue|newValue))/u); // 允许识别会话键名以关闭面板，禁止取其值。
     for (const [url] of source.matchAll(/https?:\/\/[\w.-]+/gu)) assert.ok(["https://wzyp.cn", "http://www.w3.org"].includes(url)); // SVG 命名空间无网络行为。
   }
@@ -128,7 +133,7 @@ test("访问站点固定路径，拒绝重定向和跨域，切换账号后旧�
   assert.equal(request.mode, "same-origin"); assert.equal(request.credentials, "same-origin"); // 禁止跨域携带认证。
   assert.equal(request.redirect, "error"); assert.equal(request.referrerPolicy, "no-referrer"); // 不跟随跳转。
   assert.equal(request.cache, "no-store"); assert.ok(!request.body.includes(site.token)); // 不把认证混入表单。
-  assert.deepEqual(args, { current: 1, pageSize: 50, goods_type: "card", keywords: "本", name: "" }); // 仅发送搜索需要的数据。
+  assert.deepEqual(args, { current: 1, pageSize: 50, goods_type: "card", keywords: "本", name: "" }); // 每次取 50 件，与界面 20 行分页分开。
   assert.ok(!JSON.stringify(batch).includes(site.token)); // 业务层不保留凭据。
   site.token = "changed-session"; // 页面未刷新但已经换账号。
   await assert.rejects(tasks.read(batch, 1, signal(), noop), /会话已变化/u); // 禁用旧选择。
@@ -181,15 +186,148 @@ test("金额按分计算，半分进位，阻止空金额和负售价", () => {
 });
 
 test("分段读取、取消、恢复和跨页排序均不重复请求已确认页", async () => {
-  const { site, tasks, model, init, times } = setup(); // 63 件商品共两页。
+  const { site, tasks, model, init, times } = setup(); // 63 件广场商品共两个搜索页。
   const batch = init("本"), abort = new AbortController(); // 第一页完成时停止。
   await assert.rejects(tasks.read(batch, 3, abort.signal, () => { if (batch.through === 1) abort.abort(); }), /aborted/iu); // 模拟用户手动停止。
   assert.equal(batch.rows.length, 50); assert.equal(batch.through, 1); // 保留已完成部分。
-  await tasks.read(batch, 3, signal(), noop); // 只加载第二页。
+  await tasks.read(batch, 3, signal(), noop); // 只补读剩余的第二页。
   assert.equal(batch.rows.length, 63); assert.equal(batch.done, true); // 官网总数和已读件数相符。
-  assert.equal(model.filter(batch.rows, { order: "asc" })[0].id, 1063); // 第二页最低成本排到首页。
+  assert.equal(model.filter(batch.rows, { order: "asc" })[0].id, 1063); // 第二搜索页最低成本排到首页。
   assert.deepEqual(site.calls.map(call => call.args.current), [1, 2]); // 排序不访问站点。
   assert.ok(times[1] - times[0] >= 1200); // 确认节流设置。
+});
+
+test("广场检索 1000 件只发 20 个列表请求，分段续读不重复，整页结束不再请求空页", async () => {
+  const { tasks, init, site } = setup(); // 真实工作流连接隔离的模拟店铺。
+  const sample = site.items[0]; // 同名商品具有不同编号，不能按名称去重。
+  site.items = Array.from({ length: 1000 }, (_, i) => ({ ...sample, id: i + 1 })); // 恰好满 20 个搜索页。
+  const batch = init("本"); // 先读五页，再继续到末页。
+  await tasks.read(batch, 5, signal(), noop);
+  assert.equal(batch.rows.length, 250); assert.equal(site.calls.length, 5); // 第一批不提前获取后续页。
+  await tasks.read(batch, 20, signal(), noop);
+  assert.equal(batch.done, true); assert.equal(batch.through, 20); // 总数足够确认最终页。
+  assert.deepEqual(batch.rows.map(row => row.id), site.items.map(row => row.id)); // 首尾和每个中间编号都完整且有序。
+  assert.deepEqual(site.calls.map(({ args }) => [args.current, args.pageSize]), Array.from({ length: 20 }, (_, i) => [i + 1, 50])); // 没有附加请求。
+});
+
+test("指定搜索页 2 至 3 时只请求目标页，每页 50 件，来源页随商品保留", async () => {
+  const { tasks, init, site } = setup(); // 指定区间内外都有商品。
+  const sample = site.items[0];
+  site.items = Array.from({ length: 180 }, (_, i) => ({ ...sample, id: i + 1 }));
+  const batch = init("本");
+  batch.query = tasks.query("card", "本", "", 2, 3); // 从第二搜索页开始，结束页也包含在内。
+  await tasks.read(batch, 1, signal(), noop); await tasks.read(batch, 5, signal(), noop);
+  assert.deepEqual(site.calls.map(({ args }) => args.current), [2, 3]); // 不读第一和第四页。
+  assert.equal(batch.rows.length, 100); assert.equal(batch.done, true);
+  assert.deepEqual(batch.rows.map(row => [row.id, row.page]), Array.from({ length: 100 }, (_, i) => [i + 51, i < 50 ? 2 : 3])); // 可据此回查原页。
+});
+
+test("接口实际限制为 20 件或返回数量冲突时保留已确认的搜索页，不宣称读完，不重试", async () => {
+  for (const mismatch of [{ pageSize: 20 }, { per_page: "20" }, { page_size: 20 }, { total: 100 }]) {
+    const { tasks, init, site } = setup(); // 用独立会话分别检查显式与静默截断。
+    const batch = init("本"); await tasks.read(batch, 1, signal(), noop);
+    const list = site.items.slice(0, 20).map(item => ({ ...item, id: item.id + 1000 })); // 编号不与首页重复，排除其他拒绝原因。
+    const data = { current: 2, list, ...mismatch }; // 官网只返回二十条，无法证明请求页完整。
+    site.intercept = () => ({ ok: true, status: 200, json: async () => ({ code: 1, data }) });
+    await assert.rejects(tasks.read(batch, 10, signal(), noop), /分页不符/u);
+    assert.equal(batch.through, 1); assert.equal(batch.rows.length, 50); assert.equal(batch.done, false);
+    assert.equal(site.calls.length, 2); // 不尝试其他分页参数或访问第三页。
+  }
+});
+
+test("同一批的每一页单独抽取等待时间，覆盖 1200、1700 和 2200 毫秒", async () => {
+  const { context, tasks, init, times, site } = setup(); // 复用虚拟时钟和只有本地数据的模拟店铺。
+  site.items.push(...site.items.map(item => ({ ...item, id: item.id + 1000 }))); // 126 件文具会产生三次实际的模拟请求。
+  const samples = [0, 0.5, 1 - Number.EPSILON]; // 模拟随机数下界、中点和接近 1 的可取值。
+  const started = context.Date.now(); // 从发起整批查询前开始计时，也检查第一页。
+  context.Math = Object.create(Math); // 保留所有原有数学函数，仅替换当前虚拟页面的随机数。
+  context.Math.random = () => samples.shift(); // 每次调用都消耗一个确定的值，避免概率性测试。
+  await tasks.read(init("本"), 3, signal(), noop); // 连读三页，正常情况下每页一次取值和一次模拟请求。
+  assert.deepEqual(times.map((time, index) => time - (times[index - 1] ?? started)), [1200, 1700, 2200]); // 逐页校验实际虚拟时间差。
+  assert.equal(samples.length, 0); // 三个时段均已独立取值。
+});
+
+test("两个标签页同时搜索、读取分类和操作官网控件，首项及相邻操作都等待 1.2 至 2.2 秒", async () => {
+  const navigator = squareTestNavigator(); // 两个隔离网页共享浏览器的同源独占锁。
+  const source = setup(square, navigator), store = setup(goods, navigator); // 分别通过独立网关发出请求。
+  let now = 0; // 模拟两个页面共用的单调时间，毫秒为单位。
+  const starts = []; // 记录真正调用 fetch 或进入官网动作回调的时刻。
+  function schedule(callback, ms) {
+    if (ms >= 15000) return setTimeout(callback, ms); // 请求超时计时不推进虚拟时钟。
+    const due = now + ms; // 两个错误地并行启动的等待会拥有同一到期时刻。
+    return setTimeout(() => { now = Math.max(now, due); callback(); }, 5); // 虚拟时间按到期时刻前进，绝不简单累加等待时长。
+  }
+  for (const [page, label] of [[source, "搜索"], [store, "分类"]]) {
+    page.context.setTimeout = schedule; // 并发的页面用同一个虚拟计时器。
+    page.context.Date = { now: () => now }; // 与定时器使用同一时间基准。
+    page.win.fetch = (...args) => { starts.push([label, now]); return page.site.fetch(...args); }; // 仅记录模拟网络的发出时刻。
+  }
+  await Promise.all([
+    source.call("search", { current: 1, pageSize: 50 }, signal()), // 模拟货源广场的商品搜索。
+    store.call("groups", { goods_type: "card" }, signal()), // 模拟另一个标签页读取分类。
+    source.context.withSquareRequestSlot(signal(), () => starts.push(["官网控件", now])) // 用官网控件和两个 API 竞争同一个锁。
+  ]);
+  assert.deepEqual(starts.map(([label]) => label).sort(), ["分类", "官网控件", "搜索"].sort()); // 三项均已执行且各执行一次。
+  const times = [0, ...starts.map(([, time]) => time)]; // 从用户首次发起操作的零时刻开始检查。
+  for (let i = 1; i < times.length; i++) {
+    const waited = times[i] - times[i - 1]; // 虚拟时钟只累计计时器，排除真实网络耗时。
+    assert.ok(Number.isInteger(waited) && waited >= 1200 && waited <= 2200, times.join(", ")); // 验证跨标签的等待范围和整数毫秒。
+  }
+});
+
+test("取消排队中的写请求立即生效，持锁的另一个标签页仍可正常完成", async () => {
+  const navigator = squareTestNavigator(); // 两个页面排入同一个锁队列。
+  let acquired, release, enqueued; // 精确同步到已持锁与已加入队列的时刻。
+  const held = new Promise(resolve => { acquired = resolve; }); // 第一项已经获得锁。
+  const finish = new Promise(resolve => { release = resolve; }); // 在测试放行前始终持锁。
+  const queued = new Promise(resolve => { enqueued = resolve; }); // 第二项已向共享锁提交请求。
+  const source = setup(square, navigator); // 用真实的节流入口持锁。
+  const store = setup(goods, { locks: { request(...args) {
+    const pending = navigator.locks.request(...args); // 使用同一 LockManager，不改变放行规则。
+    enqueued(); return pending; // 通知测试此时取消才真正发生在队列内。
+  } } });
+  const holder = source.context.withSquareRequestSlot(signal(), () => { acquired(); return finish; }); // 模拟另一页面仍有任务在执行。
+  await held; // 保证本次写请求排在后面。
+  let draws = 0; // 排队期间不应预先抽取下一次等待时长。
+  store.context.Math = Object.create(Math); // 只监测等待中的那个标签页。
+  store.context.Math.random = () => { draws++; return 0.5; }; // 记录首次抽取发生的时机。
+  const stop = new AbortController(); // 与正式提交的停止按钮使用相同信号。
+  let sent = false; // 确认等待中不会误标为已经提交。
+  try {
+    const waiting = store.call("status", { id: 1001, status: 0 }, stop.signal, () => { sent = true; }); // 模拟已确认但仍排队的下架操作。
+    await queued; stop.abort(); // 仍由前一页持锁时取消等待。
+    await assert.rejects(waiting, { name: "AbortError" }); // 立即给出取消结果，无需等待持锁者完成。
+    assert.equal(draws, 0); // 未取得锁就取消，全程没有抽取等待时长。
+    assert.equal(sent, false); assert.equal(store.site.calls.length, 0); // 未进入写入阶段，模拟店铺也无请求。
+  } finally { release(); await holder; } // 即使断言失败也收回测试锁。
+});
+
+test("已获锁但随机等待尚未结束时取消，不发送写请求，网络故障后其他页面可继续排队", async () => {
+  const navigator = squareTestNavigator(), store = setup(goods, navigator); // 同源模拟环境。
+  let began; // 捕获开始等待发送间隔的时刻。
+  const delaying = new Promise(resolve => { began = resolve; }); // 不用轮询真实网站。
+  store.context.setTimeout = (callback, ms) => { began(ms); return setTimeout(callback, ms); }; // 记录持锁后启动的首个计时器，允许取消任意抽到的时长。
+  const stop = new AbortController(); // 停止在途计时。
+  let sent = false; // 只要触发写入标记，测试立即能发现。
+  const waiting = store.call("status", { id: 1001, status: 0 }, stop.signal, () => { sent = true; }); // 模拟操作只进入队列。
+  const delayMs = await delaying; // 此时已持锁，但业务写入尚未开始。
+  stop.abort(); // 中止等待及后续业务写入。
+  await assert.rejects(waiting, { name: "AbortError" }); // 确认取消传播到调用方。
+  assert.ok(delayMs >= 1200 && delayMs <= 2200); // 确认取消针对的是随机等待计时器。
+  assert.equal(sent, false); assert.equal(store.site.calls.length, 0); // 计时取消不会泄出任何写入。
+  const source = setup(square, navigator); // 用故障请求验证原锁已经可用。
+  source.site.intercept = () => { throw new Error("模拟离线"); }; // 仅令这一次模拟搜索失败。
+  await assert.rejects(source.call("search", { current: 1, pageSize: 50 }, signal()), /网络异常/u); // 错误仍能正常报告。
+  const next = setup(goods, navigator); // 新页面排在失败请求之后。
+  await next.call("groups", { goods_type: "card" }, signal()); // 无需刷新或手动释放锁。
+  assert.equal(next.site.calls.length, 1); // 只执行这次独立的分类查询。
+});
+
+test("浏览器未提供同源锁时停下，已确认的写请求不会绕过间隔发出", async () => {
+  const { call, site } = setup(goods, {}); // 模拟此浏览器环境不支持 Web Locks。
+  let sent = false; // 失败必须发生在实际提交前。
+  await assert.rejects(call("status", { id: 1001, status: 0 }, signal(), () => { sent = true; }), /无法协调.*请求间隔/u); // 无法排队时返回可辨认的原因。
+  assert.equal(sent, false); assert.equal(site.calls.length, 0); // 未访问模拟官网。
 });
 
 test("错误页、异常回包及限频提示都不会触发重发或清除已读页", async () => {
@@ -201,7 +339,7 @@ test("错误页、异常回包及限频提示都不会触发重发或清除已�
       if (kind === "network") throw new Error("private simulated failure"); // 网络错误不得带出底层信息。
       if (kind === "http-429") return { ok: false, status: 429 }; // HTTP 限频。
       if (kind === "restricted") return { ok: true, json: async () => ({ code: 0, msg: "访问频繁" }) }; // 业务层限频。
-      const data = kind === "malformed" ? {} : { current: kind === "wrong-page" ? 1 : 2, list: [site.items[0]], total: 63 }; // 错页和重复页均不合并。
+      const data = kind === "malformed" ? {} : { current: kind === "wrong-page" ? 1 : 2, list: [site.items[0], ...site.items.slice(51)], total: 63 }; // 正确页长内混入首个商品，仍须识别跨页重复。
       return { ok: true, json: async () => ({ code: 1, data }) }; // 模拟成功 HTTP，实际数据异常。
     };
     await assert.rejects(tasks.read(batch, 5, signal(), noop), /重复|页码|格式|限频|网络异常/u); // 报错即停止。
@@ -213,19 +351,20 @@ test("错误页、异常回包及限频提示都不会触发重发或清除已�
 
 test("对接前逐页核价，仅提交一次，逐件核实且相同计划不能再次使用", async () => {
   const { site, init, tasks } = setup(); // 货源按来源页检查。
-  const batch = init("本"); // 两页商品。
-  await tasks.read(batch, 3, signal(), noop); // 全部查询完成。
+  const batch = init("本"); // 两个搜索页共 63 件。
+  await tasks.read(batch, 4, signal(), noop); // 全部查询完成。
   const targets = [batch.rows[0], batch.rows[62]]; // 同时选择首尾两页的商品。
   const plan = tasks.preview(targets, batch, { rate: "12.5", syncName: true, syncDescription: false }); // 两个同步开关分别记录。
   assert.ok(Object.isFrozen(plan.changes[0].item)); // 勾选后不能替换商品或金额。
-  assert.equal(site.calls.length, 2); // 预览没有任何读写请求。
+  assert.equal(site.calls.length, 2); // 预览没有任何额外读写请求。
   const result = await tasks.execute(plan, signal(), noop); // 模拟用户已在界面确认。
   assert.deepEqual([...result.completed], [1001, 1063]); // 两项都重新查到已对接。
   const writes = site.calls.filter(({ path }) => path.endsWith("fetchConnectGoods")); // 检查真实请求构造。
   assert.equal(writes.length, 1); // 确认时仅发一个批次。
   assert.deepEqual(writes[0].args, { goods_ids: [1001, 1063], add_type: 1, add_rate: 12.5, add_price: 0, name_sync: 1, description_sync: 0 }); // 完整核对请求字段。
   await assert.rejects(tasks.execute(plan, signal(), noop), /已.*使用/u); // 连续点击不重复发送。
-  assert.equal(site.calls.length, 7); // 两页原查询、两页核对、一次提交、两页回读。
+  assert.equal(site.calls.length, 7); // 两页原查询、两个商品来源页核对、一次提交、两页回读。
+  assert.deepEqual(site.calls.filter(call => call.path.endsWith("searchGoodsList")).map(({ args }) => [args.current, args.pageSize]), [[1,50],[2,50],[1,50],[2,50],[1,50],[2,50]]); // 原始查询和两轮核对必须使用相同的搜索页。
 });
 
 test("对接前遇到价格变化、商品移除、上架变化或已对接时，不提交整批", async () => {
