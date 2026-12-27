@@ -167,6 +167,11 @@ h3 {
 }
 
 .summary { margin: 0; }
+.posters { margin-top: 1rem; }
+.posters summary { color: var(--accent); font-weight: 700; cursor: pointer; }
+.posters figure { max-width: 56rem; margin: 2rem auto; }
+.posters img { display: block; width: 100%; height: auto; border-radius: 1rem; }
+.posters figcaption { margin-block: 0.5rem; text-align: center; }
 .summary, .lesson p:not(.eyebrow), .install p, .usage dd, .footer-content p { color: var(--muted); }
 .lesson, .install {
   display: grid;
@@ -201,7 +206,7 @@ h3 {
 .install li::marker { color: var(--accent); font-weight: 700; }
 .folders { display: grid; gap: 0.4rem; margin: 1rem 0; }
 .folders div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.7rem; }
-.folders dt { min-width: 5.6em; font-weight: 700; }
+.folders dt { min-width: 10em; font-weight: 700; }
 .folders dd { margin: 0; min-width: 0; }
 
 code {

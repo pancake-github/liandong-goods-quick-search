@@ -5,21 +5,38 @@
 
 **在链动小铺商家后台找货源、跨店比成本、定位原表，也能批量调整店铺商品。** 三款开源 Microsoft Edge 扩展可独立安装。只记得部分店名，或想知道哪些商家的商品还有库存，都可以从这里开始。
 
-[下载 ZIP](https://github.com/pancake-github/liandong-goods-quick-search/archive/refs/heads/main.zip) · [安装方法](#安装) · [图文指南](https://pancake-github.github.io/liandong-goods-quick-search/) · [站内请求与提交保护](docs/square-privacy.md)
+**[下载 00 新手整合包（含三款扩展和离线图解）](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/00-Liandong-All-in-One.zip)** · [分开下载](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest) · [安装方法](#安装) · [图文指南](https://pancake-github.github.io/liandong-goods-quick-search/)
 
-![链动小铺商品快查筛选有货、已上架的模板，按我的成本价从 8 元排到 24 元](docs/images/02-search-sort.png)
+解压后先打开 `00-安装图解.html`。三款可以单独使用，选哪款就加载哪个文件夹。
 
-图中用模拟数据演示商品快查。搜「模板」，筛选「有货」「已上架」，点 **我的成本价**，就能把各家符合条件的商品放在一起比价。三款扩展的界面以实际版本为准。
+![链动小铺三款插件怎么选，01 商品快查比成本，02 货源商快查定位商家，03 货源广场找新货源。00 整合包按需安装](docs/images/00-choose-extension.png)
 
 ## 选择合适的工具
 
-| 想做什么 | 扩展与版本 | 在哪里打开 | 安装文件夹 |
+| 想做什么 | 单独下载与版本 | 在哪里打开 | 安装文件夹 |
 | --- | --- | --- | --- |
-| 跨店查商品、筛库存、按成本价排序 | **商品快查** [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5445c4)](extension/manifest.json) | 已关联货源商 → 商品快查 | [`extension/`](extension/) |
-| 按昵称查找商家，定位到名单原行 | **货源商快查** [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5445c4)](supplier-extension/manifest.json) | 已关联货源商 → 货源商快查 | [`supplier-extension/`](supplier-extension/) |
-| 找新货源、对接商品、批量改价和生成报表 | **货源广场** [![货源广场当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsquare-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5445c4)](square-extension/manifest.json) | 我要对接货源 → 货源广场，或商品列表 → 商品批量工具 | [`square-extension/`](square-extension/) |
+| 跨店查商品、筛库存、按成本价排序 | [**01 商品快查 ↓**](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/01-Liandong-Product-Search.zip) [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5445c4)](extension/manifest.json) | 已关联货源商 → 商品快查 | [`extension/`](extension/) |
+| 按昵称查找商家，定位到名单原行 | [**02 货源商快查 ↓**](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/02-Liandong-Supplier-Search.zip) [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5445c4)](supplier-extension/manifest.json) | 已关联货源商 → 货源商快查 | [`supplier-extension/`](supplier-extension/) |
+| 找新货源、对接商品、批量改价和生成报表 | [**03 货源广场 ↓**](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/03-Liandong-Source-Square.zip) [![货源广场当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsquare-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5445c4)](square-extension/manifest.json) | 我要对接货源 → 货源广场，或商品列表 → 商品批量工具 | [`square-extension/`](square-extension/) |
 
 已安装两款快查的用户只需新增 `square-extension/`。点击版本徽章可查看对应的 `manifest.json`，徽章可能因缓存延迟更新。
+
+<details>
+<summary>点开展示三款插件的核心功能图</summary>
+
+[![商品快查，一次搜索多家商品、筛库存、按成本价跨页排序，点商品名核对原表](docs/images/product-search.png)](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/01-Liandong-Product-Search.zip)
+
+[下载 01 商品快查](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/01-Liandong-Product-Search.zip) · 货源 → 已关联货源商 → 商品快查
+
+[![货源商快查，输入部分昵称找到已关联商家，区分重名并定位名单原行](docs/images/supplier-search.png)](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/02-Liandong-Supplier-Search.zip)
+
+[下载 02 货源商快查](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/02-Liandong-Supplier-Search.zip) · 货源 → 已关联货源商 → 货源商快查
+
+[![货源广场，浏览广场商家，搜索商品，预览后对接，批量调整售价、分类和上架状态](docs/images/source-square.png)](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/03-Liandong-Source-Square.zip)
+
+[下载 03 货源广场](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/03-Liandong-Source-Square.zip) · 货源 → 我要对接货源 → 货源广场 ↗
+
+</details>
 
 > 本项目独立开发，与链动小铺没有官方从属关系。需要先登录自己的商家账号。**确认对接或提交批量修改会改变店铺数据**，请先核对商品、分类、价格和状态。
 
@@ -64,6 +81,10 @@
 
 ### 商品快查
 
+![链动小铺商品快查筛选有货、已上架的模板，按我的成本价从 8 元排到 24 元](docs/images/02-search-sort.png)
+
+图中用模拟数据演示商品快查。搜「模板」，筛选「有货」「已上架」，点 **我的成本价**，就能把各家符合条件的商品放在一起比价。三款扩展的界面以实际版本为准。
+
 从「货源」进入「已关联货源商」，在名单标题旁点击 **商品快查**。首次使用在新工作台选择「启用并绑定」→「全量更新」。读取时就能查已收录的商品，进度显示在目录顶部。中断后按提示检查登录状态，再点「继续读取」。
 
 可按商品名、商家昵称或两者一起搜索。留空可浏览已收录商品。工作台显示成本价、库存、上架和对接状态，原表已有的加价和销售价也会一并显示。
@@ -92,10 +113,12 @@
 
 ![在 Edge 打开扩展管理，启用开发人员模式，加载对应的扩展文件夹](docs/images/01-edge-install.png)
 
-1. [下载仓库 ZIP](https://github.com/pancake-github/liandong-goods-quick-search/archive/refs/heads/main.zip) 并解压到固定位置。
+1. [下载 00 新手整合包](https://github.com/pancake-github/liandong-goods-quick-search/releases/latest/download/00-Liandong-All-in-One.zip) 或上表中的单款 ZIP，全部解压到固定位置，打开 `00-安装图解.html`。
 2. 在 Microsoft Edge 打开 `edge://extensions/`，启用「开发人员模式」。
-3. 点击「加载解压缩的扩展」，按上表选择对应的文件夹。每个文件夹内都有独立的 `manifest.json`，每款扩展分别加载一次。
+3. 点击「加载解压缩的扩展」，选中上表中**直接包含 `manifest.json` 的子文件夹**。请勿选择 ZIP、解压根目录或 `guide`。安装三款就分别加载三次。
 4. 首次安装后刷新已打开的商家后台。以后更新源码时，在扩展管理页重新加载有改动的扩展，再刷新相应页面。
+
+装好后请保留扩展文件夹。更新已有扩展时，先备份便签，保持原安装路径。GitHub 自动生成的 `Source code` 是项目源码，日常安装选 00 至 03 的 ZIP 即可。
 
 三款扩展均使用 Manifest V3。其他 Chromium 浏览器可能兼容，但尚未作为正式兼容目标完成验证。
 
