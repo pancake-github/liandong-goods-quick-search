@@ -5,7 +5,7 @@
 
 **从链动小铺的「货源」菜单打开货源广场，或在已关联的商家中跨页搜索、筛选商品并定位到原表。**
 
-本项目提供三款可独立安装的 Microsoft Edge 扩展。想浏览更多货源，使用「货源广场」。已经关联商家，可以用「货源商快查」查昵称，用「商品快查」跨商家搜商品、筛选库存和上架状态，并按「我的成本价」排序。
+本项目提供三款可独立安装的 Microsoft Edge 扩展。「货源广场」可以搜索货源、对接商品和批量管理店铺商品。已经关联商家，可以用「货源商快查」查昵称，用「商品快查」跨商家搜商品、筛选库存和上架状态，并按「我的成本价」排序。
 
 [项目介绍与 Edge 安装指南](https://pancake-github.github.io/liandong-goods-quick-search/)
 
@@ -15,11 +15,11 @@
 
 | | 货源商快查 | 商品快查 | 货源广场 |
 | --- | --- | --- | --- |
-| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) | [**1.0.0**](square-extension/manifest.json) |
-| 适合场景 | 按昵称快速查找并定位已关联商家 | 按商家或商品名称搜索，查看商品表信息 | 浏览广场公开展示的货源名片 |
-| 使用界面 | 直接在关联名单页展开浮动面板 | 在独立工作台中搜索和筛选 | 「货源」菜单的独立入口 |
-| 定位目标 | 官方货源商名单中的商家行 | 官方名单中的商家行，或该商家商品表中的商品行 | 新标签页中的官方货源广场 |
-| 读取和保存 | 依次同步名单所有页后搜索；名单索引保留在当前页面内存 | 分页读取名单和商品表；已完成的结果可边读边搜索，目录保存在浏览器本地 | 只添加导航链接，不读取或缓存商品 |
+| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) | [**1.1.0**](square-extension/manifest.json) |
+| 适合场景 | 按昵称快速查找并定位已关联商家 | 按商家或商品名称搜索，查看商品表信息 | 找货源、对接商品、管理店铺商品和生成报表 |
+| 使用界面 | 直接在关联名单页展开浮动面板 | 在独立工作台中搜索和筛选 | 「货源」菜单入口、广场与商品列表的工具栏 |
+| 定位目标 | 官方货源商名单中的商家行 | 官方名单中的商家行，或该商家商品表中的商品行 | 链动小铺货源广场和店铺商品列表 |
+| 读取和保存 | 依次同步名单所有页后搜索；名单索引保留在当前页面内存 | 分页读取名单和商品表；已完成的结果可边读边搜索，目录保存在浏览器本地 | 按需查询，列表只在面板内保留。确认提交会直接变更店铺 |
 | 安装文件夹 | [`supplier-extension/`](supplier-extension/) | [`extension/`](extension/) | [`square-extension/`](square-extension/) |
 
 三款扩展各有入口，可按需单独安装或一起使用。已安装两款快查的用户只需新增 `square-extension/`，原来的安装目录、商品缓存和便签保持不变。
@@ -32,7 +32,13 @@
 
 登录商家后台后，点左侧「货源」进入「我要对接货源」。在「已关联货源商」下方点 **货源广场 ↗**，即可在新标签页打开[链动小铺货源广场](https://wzyp.cn/merchant/my_parent/source_square)。原页面会保留，侧栏折叠时可在「对接货源商」标题旁找到同一入口。
 
-广场里的「商品搜索」由链动小铺提供，搜索范围以网站展示为准。扩展只负责打开页面，不会自动翻页、同步名单或提交对接。切换到「已关联货源商」时，仍使用原来的两款快查。
+在广场顶部点 **货源增强搜索**。选择卡密、知识、资源或权益，输入商品名，再点「搜索货源」。默认只读一页，可以继续读取。按商家、名称、分类、价格区间、库存、上架和对接状态筛选已读商品。点击「我的成本价」可跨页升序、降序或恢复原顺序。筛选和排序都不会重新访问站点。
+
+- **对接货源**　可单件对接，也可点「仅选可对接」批量预览。默认加价 10%，支持修改百分比和选择是否同步商品名称、详情。预估售价以平台实际结果为准。
+- **管理店铺商品**　在[商品列表](https://wzyp.cn/merchant/goods/list?is_proxy=1)顶部点「商品批量工具」。可搜索分类、筛选库存和上架状态、按售价排序、跨页勾选。分类缺失时可按需补全。支持修改分类、上下架、统一售价、加减金额或按比例调价。
+- **文字报表**　勾选后可查看并复制商品名称、库存、价格和站内链接。店铺商品缺少链接时可按需补齐。广场报表含个人成本价，请留意分享范围。
+
+**确认后会真实修改店铺。** 先核对预览里的编号、数量、分类、价格和状态。勾选确认并点击提交后，扩展会重新核对原值，提交给链动小铺，再回读结果。遇到「待核实」请在原站检查，避免重复提交。停止只能取消尚未发出的操作。回到「已关联货源商」时，仍使用原来的两款快查。
 
 ### 货源商快查
 
@@ -89,7 +95,7 @@
 ## 数据与缓存
 
 - 三款扩展都使用浏览器里已登录的链动小铺页面。无需在扩展中填写密码，项目不提供云端同步服务。
-- **货源广场**的内容脚本匹配 `https://wzyp.cn/merchant/*`，以识别商家后台不刷新整页的菜单切换。只在 `/merchant/my_parent/apply` 页面挂载入口。点击后浏览器访问固定的站内地址，扩展不读取对接码、Cookie 或登录令牌，不向第三方发请求。
+- **货源广场**匹配 `https://wzyp.cn/merchant/*`，以识别商家后台的站内切换。打开面板不会查询商品。使用站内接口时，扩展读取链动小铺当前登录凭据，只向 `https://wzyp.cn` 的指定接口发送。扩展不另存令牌或商品列表，不加载第三方脚本。详见[站内请求与提交保护](docs/square-privacy.md)。
 - **货源商快查**的名单索引保留在当前页面内存中，刷新页面或离开后需重新同步；浏览器会话存储用于协调刷新后的同步流程，扩展本地存储用于记住入口位置。
 - **商品快查**的目录保存在浏览器本地 IndexedDB，并按绑定账号区分；筛选和页面位置保存在浏览器本地或会话存储中。两个扩展不共用名单索引或商品目录。
 - **备注便签**保存在独立的本地数据库，与商品目录及其缓存清理规则分开；全量更新商品目录不会删除备注。卸载扩展或清理扩展数据前，请先在便签窗口导出备份。
@@ -119,10 +125,10 @@
 
 ```powershell
 Get-ChildItem .\supplier-extension\*.js, .\extension\*.js, .\square-extension\*.js | ForEach-Object { node --check $_.FullName }
-node --test tests/cost-sort.test.mjs tests/square-menu.test.mjs
+node --test tests/cost-sort.test.mjs tests/square-menu.test.mjs tests/square-tools.test.mjs
 ```
 
-成本价测试使用模拟数据验证金额、同价、缺价和跨页排序。广场测试使用模拟菜单验证路径限制、链接目标、反复切页、重复加载和折叠回退，无需登录或访问网站。
+成本价测试覆盖金额、同价、缺价和跨页排序。广场测试使用模拟菜单和虚构商品验证入口、同源请求、账号变化、跨页筛选、批量提交、部分成功、断网停止和报表。不需要真实账号，不会修改线上商品。平台接口或登录方式变化时可能需要调整适配层。
 
 开发期间使用过隔离 Edge 和模拟页面检查商品快查的读取、定位和缓存清理流程；模拟测试不等同于所有账号、所有真实平台页面都已验收。真实使用效果仍取决于页面结构、网络和登录状态。
 

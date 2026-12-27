@@ -39,7 +39,7 @@ function fixture(url = apply, { top = true, navigation = true } = {}) {
   const document = {
     createElement: element, documentElement: element("html"), // 整个测试不需要网页或账号。
     getElementById: id => hosts().find(node => node.id === id), // 查找已挂载入口。
-    querySelectorAll: selector => ({ ".app-menu .styles_secondGroupContainer": [group], ".arco-card-header-title > .card-title": [title] })[selector] // 未预期的页面读取应导致测试失败。
+    querySelectorAll: selector => ({ ".app-menu .styles_secondGroupContainer": [group], ".arco-card-header-title > .card-title": [title], "main .tabs-wrapper .arco-tabs-nav-extra": [] })[selector] // 旧菜单场景中不含标签栏。
   };
   const window = new EventTarget(); // 模拟前进、后退和站内导航。
   window.top = top ? window : {}; // 嵌套文档不得挂载。
@@ -58,7 +58,7 @@ function fixture(url = apply, { top = true, navigation = true } = {}) {
   }
   const redraw = () => { for (const fn of [...observers]) fn(); paint(); }; // 先通知变化，再绘制一帧。
   const go = path => { window.location = new URL(path, apply); window.navigation?.dispatchEvent(new Event("currententrychange")); }; // 不产生网络访问。
-  const context = createContext({ window, document, AbortController, MutationObserver }); // 没有网络、扩展 API 或持久化存储。
+  const context = createContext({ window, document, AbortController, MutationObserver, URLSearchParams }); // 没有网络、扩展 API 或持久化存储。
   const inject = () => { for (const file of manifest.content_scripts[0].js) runInContext(load(file).toString(), context); }; // 与清单一致。
   inject(); // 首次进入。
   paint(); // 等待第一帧。
