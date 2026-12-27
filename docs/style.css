@@ -178,9 +178,10 @@ h2 {
 
 .tools-grid, .install {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
+
+.tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* 三款扩展等宽陈列。 */
 
 .card {
   display: flex;
@@ -221,9 +222,13 @@ code {
 .site-footer { border-top: 1px solid var(--line); font-size: 0.88rem; }
 .footer-content p { margin: 0; }
 
+@media (max-width: 54rem) {
+  .tools-grid { grid-template-columns: minmax(0, 1fr); } /* 窄屏保持说明文字可读。 */
+}
+
 @media (max-width: 48rem) {
   .container { width: calc(100% - 2rem); }
-  .hero, .tools-grid, .install { grid-template-columns: minmax(0, 1fr); }
+  .hero, .install { grid-template-columns: minmax(0, 1fr); }
   .install { gap: 1.4rem; }
 }
 

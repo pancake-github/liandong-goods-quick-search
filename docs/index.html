@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>链动小铺 商品快查工具 | Edge 扩展</title>
-  <meta name="description" content="面向链动小铺商家后台的开源 Edge 扩展。在已关联货源商中按昵称或商品名称搜索，按库存筛选、按成本价排序，并定位到原表。">
+  <meta name="description" content="面向链动小铺商家后台的三款独立 Edge 扩展。从货源菜单打开货源广场，在已关联货源商中按昵称或商品名称搜索、筛选库存、排序成本价并定位到原表。">
   <link rel="canonical" href="https://pancake-github.github.io/liandong-goods-quick-search/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="链动小铺 商品快查工具">
-  <meta property="og:description" content="在已关联货源商中搜索商品、筛选库存、排序成本价，并回到原表。">
+  <meta property="og:description" content="从货源菜单打开货源广场，在已关联货源商中搜索商品、筛选库存、排序成本价并回到原表。">
   <meta property="og:url" content="https://pancake-github.github.io/liandong-goods-quick-search/">
   <meta name="theme-color" content="#f4f7f0">
   <link rel="stylesheet" href="style.css">
@@ -19,7 +19,7 @@
     <div class="container header-content">
       <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">查</span> 链动快查</a>
       <nav aria-label="主要导航">
-        <a href="#tools">两款扩展</a>
+        <a href="#tools">三款扩展</a>
         <a href="#install">安装</a>
         <a href="https://github.com/pancake-github/liandong-goods-quick-search">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
@@ -31,7 +31,7 @@
       <div>
         <p class="eyebrow">开源 Microsoft Edge 扩展</p>
         <h1 id="page-title">链动小铺<br>商品快查工具</h1>
-        <p class="lead">在已关联货源商中按昵称或商品名称搜索，筛选库存，比较成本价。点一下结果，就能在原表里找到对应的商家或商品。</p>
+        <p class="lead">从「货源」菜单打开货源广场。在已关联商家中按昵称或商品名称搜索，筛选库存、比较成本价，点击结果就能回到原表。</p>
         <div class="actions">
           <a class="button primary" href="#install">查看安装步骤 <span aria-hidden="true">↓</span></a>
           <a class="button secondary" href="https://github.com/pancake-github/liandong-goods-quick-search">查看源码 <span aria-hidden="true">↗</span></a>
@@ -76,33 +76,47 @@
           </ul>
           <a class="text-link" href="https://github.com/pancake-github/liandong-goods-quick-search/tree/main/extension">查看商品快查源码 <span aria-hidden="true">↗</span></a>
         </article>
+        <article class="card">
+          <h3>货源广场</h3>
+          <p>点左侧「货源」，在「我要对接货源」页面就能找到货源广场入口。</p>
+          <ul>
+            <li>点击「货源广场 ↗」在新标签页打开原站广场。</li>
+            <li>原标签页保留输入内容，随时可以切回。</li>
+            <li>商品搜索由网站提供，扩展不采集商品或自动对接。</li>
+          </ul>
+          <a class="text-link" href="#square-entry">查看广场入口位置 <span aria-hidden="true">↓</span></a>
+        </article>
       </div>
     </section>
 
     <section class="section install" id="install" aria-labelledby="install-title">
       <div>
         <h2 id="install-title">在 Edge 安装</h2>
-        <p>可任选一款，也可分别加载两款扩展。</p>
+        <p>三款扩展按需分别加载。只新增广场入口时，原来的两款快查无需重装。</p>
         <a class="button primary" href="https://github.com/pancake-github/liandong-goods-quick-search/archive/refs/heads/main.zip">从 GitHub 下载 ZIP <span aria-hidden="true">↓</span></a>
       </div>
       <ol>
         <li>下载源码 ZIP 并解压。</li>
         <li>在 Edge 地址栏输入 <code>edge://extensions/</code>，开启「开发人员模式」。</li>
-        <li>点击「加载解压缩的扩展」，选择 <code>supplier-extension</code> 安装货源商快查，或选择 <code>extension</code> 安装商品快查。</li>
-        <li>登录链动小铺商家后台，打开「货源」里的「已关联货源商」，点击对应的快查入口。</li>
+        <li>点击「加载解压缩的扩展」。货源广场选择 <code>square-extension</code>，货源商快查选择 <code>supplier-extension</code>，商品快查选择 <code>extension</code>。</li>
+        <li>刷新已登录的商家后台，在「货源」下打开「我要对接货源」使用广场，或进入「已关联货源商」使用两款快查。</li>
       </ol>
     </section>
 
     <section class="section usage" aria-labelledby="usage-title">
       <h2 id="usage-title">使用前了解</h2>
       <dl>
+        <div id="square-entry">
+          <dt>点开「货源」后，在哪里进入广场？</dt>
+          <dd>选择「我要对接货源」，在「已关联货源商」下方点击「货源广场 ↗」。侧栏收起时，入口会出现在「对接货源商」标题旁。进入广场后，可在官网切换「货源广场」和「商品搜索」。</dd>
+        </div>
         <div>
           <dt>商品快查从哪里开始读取？</dt>
           <dd>在工作台点「启用并绑定」，首次使用点「全量更新」。读取过程中可以搜索已读结果。中断后可按提示检查登录状态，再点「继续读取」。</dd>
         </div>
         <div>
           <dt>扩展存储哪些数据？</dt>
-          <dd>货源商快查的名单索引保存在当前页面内存里。商品快查的目录按账号保存在浏览器本地，备注便签单独保存，可在便签窗口导出备份。</dd>
+          <dd>货源广场只提供站内链接，不存储数据。货源商快查的名单索引保存在当前页面内存里。商品快查的目录按账号保存在浏览器本地，备注便签单独保存，可在便签窗口导出备份。</dd>
         </div>
       </dl>
       <a class="text-link" href="https://github.com/pancake-github/liandong-goods-quick-search#readme">查看完整使用说明 <span aria-hidden="true">↗</span></a>

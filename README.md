@@ -3,9 +3,9 @@
 针对买家商品页面： [https://wzyp.cn/shop/qq987G](https://wzyp.cn/shop/qq987G)<br>
 需要阅读商品详情，特殊情况支持远程！
 
-**在链动小铺商家后台，按货源商昵称或商品名称跨页搜索，点击结果即可定位到原表中的对应行。**
+**从链动小铺的「货源」菜单打开货源广场，或在已关联的商家中跨页搜索、筛选商品并定位到原表。**
 
-本项目提供两款 Microsoft Edge 浏览器扩展。「货源商快查」帮你在已关联名单中找到商家。「商品快查」支持跨商家搜索商品、筛选库存和上架状态，并按「我的成本价」排序。
+本项目提供三款可独立安装的 Microsoft Edge 扩展。想浏览更多货源，使用「货源广场」。已经关联商家，可以用「货源商快查」查昵称，用「商品快查」跨商家搜商品、筛选库存和上架状态，并按「我的成本价」排序。
 
 [项目介绍与 Edge 安装指南](https://pancake-github.github.io/liandong-goods-quick-search/)
 
@@ -13,20 +13,26 @@
 
 ## 选择合适的工具
 
-| | 货源商快查 | 商品快查 |
-| --- | --- | --- |
-| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) |
-| 适合场景 | 按昵称快速查找并定位已关联商家 | 按商家或商品名称搜索，查看商品表信息 |
-| 使用界面 | 直接在关联名单页展开浮动面板 | 在独立工作台中搜索和筛选 |
-| 定位目标 | 官方货源商名单中的商家行 | 官方名单中的商家行，或该商家商品表中的商品行 |
-| 读取和保存 | 依次同步名单所有页后搜索；名单索引保留在当前页面内存 | 分页读取名单和商品表；已完成的结果可边读边搜索，目录保存在浏览器本地 |
-| 安装文件夹 | [`supplier-extension/`](supplier-extension/) | [`extension/`](extension/) |
+| | 货源商快查 | 商品快查 | 货源广场 |
+| --- | --- | --- | --- |
+| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) | [**1.0.0**](square-extension/manifest.json) |
+| 适合场景 | 按昵称快速查找并定位已关联商家 | 按商家或商品名称搜索，查看商品表信息 | 浏览广场公开展示的货源名片 |
+| 使用界面 | 直接在关联名单页展开浮动面板 | 在独立工作台中搜索和筛选 | 「货源」菜单的独立入口 |
+| 定位目标 | 官方货源商名单中的商家行 | 官方名单中的商家行，或该商家商品表中的商品行 | 新标签页中的官方货源广场 |
+| 读取和保存 | 依次同步名单所有页后搜索；名单索引保留在当前页面内存 | 分页读取名单和商品表；已完成的结果可边读边搜索，目录保存在浏览器本地 | 只添加导航链接，不读取或缓存商品 |
+| 安装文件夹 | [`supplier-extension/`](supplier-extension/) | [`extension/`](extension/) | [`square-extension/`](square-extension/) |
 
-两个扩展可以同时安装，也可以根据需要只安装其中一个。它们各有入口和独立数据，不需要把两个文件夹合并。
+三款扩展各有入口，可按需单独安装或一起使用。已安装两款快查的用户只需新增 `square-extension/`，原来的安装目录、商品缓存和便签保持不变。
 
-版本徽章自动读取各扩展的 `manifest.json`；图片缓存可能导致更新后短暂延迟。点击徽章可直接查看版本文件。
+点击版本号即可查看对应的 `manifest.json`。两款快查的版本徽章可能受图片缓存影响而短暂延迟。
 
 ## 功能
+
+### 货源广场
+
+登录商家后台后，点左侧「货源」进入「我要对接货源」。在「已关联货源商」下方点 **货源广场 ↗**，即可在新标签页打开[链动小铺货源广场](https://wzyp.cn/merchant/my_parent/source_square)。原页面会保留，侧栏折叠时可在「对接货源商」标题旁找到同一入口。
+
+广场里的「商品搜索」由链动小铺提供，搜索范围以网站展示为准。扩展只负责打开页面，不会自动翻页、同步名单或提交对接。切换到「已关联货源商」时，仍使用原来的两款快查。
 
 ### 货源商快查
 
@@ -49,10 +55,10 @@
 
 1. 下载或克隆本仓库到本机，保留需要使用的扩展文件夹。
 2. 在 Microsoft Edge 打开 `edge://extensions/`，启用「开发人员模式」。
-3. 点击「加载解压缩的扩展」，选择 [`supplier-extension/`](supplier-extension/) 安装**链动货源商快查**，或选择 [`extension/`](extension/) 安装**链动商品快查**。需要两者时分别加载一次。
-4. 更新源码后，在扩展管理页分别重新加载已安装的扩展，再刷新链动小铺的已关联货源商页面。
+3. 点击「加载解压缩的扩展」，按上表选择对应的文件夹。每个文件夹内都有独立的 `manifest.json`，每款扩展分别加载一次。
+4. 首次安装后刷新已打开的商家后台。以后更新源码时，在扩展管理页重新加载有改动的扩展，再刷新相应页面。
 
-两个扩展均使用 Manifest V3。其他 Chromium 浏览器可能兼容，但尚未作为正式兼容目标完成验证。
+三款扩展均使用 Manifest V3。其他 Chromium 浏览器可能兼容，但尚未作为正式兼容目标完成验证。
 
 ## 快速使用
 
@@ -82,7 +88,8 @@
 
 ## 数据与缓存
 
-- 两个扩展使用当前浏览器已登录的链动小铺页面读取信息，不需要在扩展中填写密码。读取和定位会访问链动小铺页面；项目不提供云端同步服务。
+- 三款扩展都使用浏览器里已登录的链动小铺页面。无需在扩展中填写密码，项目不提供云端同步服务。
+- **货源广场**的内容脚本匹配 `https://wzyp.cn/merchant/*`，以识别商家后台不刷新整页的菜单切换。只在 `/merchant/my_parent/apply` 页面挂载入口。点击后浏览器访问固定的站内地址，扩展不读取对接码、Cookie 或登录令牌，不向第三方发请求。
 - **货源商快查**的名单索引保留在当前页面内存中，刷新页面或离开后需重新同步；浏览器会话存储用于协调刷新后的同步流程，扩展本地存储用于记住入口位置。
 - **商品快查**的目录保存在浏览器本地 IndexedDB，并按绑定账号区分；筛选和页面位置保存在浏览器本地或会话存储中。两个扩展不共用名单索引或商品目录。
 - **备注便签**保存在独立的本地数据库，与商品目录及其缓存清理规则分开；全量更新商品目录不会删除备注。卸载扩展或清理扩展数据前，请先在便签窗口导出备份。
@@ -94,7 +101,7 @@
 
 ## 常见问题
 
-**不知道该用哪个扩展？** 只需按商家名称找到名单中的位置，可用货源商快查；需要按商品名称跨商家搜索、查看表格信息，使用商品快查。
+**没看到货源广场入口？** 先确认已加载 `square-extension/`，刷新后台并打开「货源」下的「我要对接货源」。如果已经进入「已关联货源商」，这里显示的是两款快查的入口。
 
 **搜索不到商品？** 先看商品快查顶部的读取进度和筛选条件。目录尚未读完时，尚未读取的商品不能搜索；如果平台数据有变化，使用「全量更新」。
 
@@ -106,15 +113,16 @@
 
 ## 开发与验证
 
-两个扩展的源码分别位于 [`supplier-extension/`](supplier-extension/) 和 [`extension/`](extension/)，无需构建即可加载。货源商快查声明 `activeTab`、`scripting` 和 `storage` 权限，并匹配已关联货源商页面；商品快查声明 `scripting`、`storage` 和 `https://wzyp.cn/*` 站点访问权限。
+三个目录均可直接加载，无需构建。货源广场只声明站内内容脚本和本地图标，无后台服务或远程脚本。货源商快查声明 `activeTab`、`scripting` 和 `storage` 权限，并匹配已关联货源商页面。商品快查声明 `scripting`、`storage` 和 `https://wzyp.cn/*` 站点访问权限。
 
-更新代码后可用 Node.js 对两个目录的 JavaScript 文件运行语法检查：
+更新代码后可用 Node.js 对三个目录的 JavaScript 文件运行语法检查和离线测试。
 
 ```powershell
-Get-ChildItem .\supplier-extension\*.js, .\extension\*.js | ForEach-Object { node --check $_.FullName }
+Get-ChildItem .\supplier-extension\*.js, .\extension\*.js, .\square-extension\*.js | ForEach-Object { node --check $_.FullName }
+node --test tests/cost-sort.test.mjs tests/square-menu.test.mjs
 ```
 
-在项目根目录运行 `node --test tests/cost-sort.test.mjs` 可用模拟数据验证金额、同价、缺价和跨页排序。
+成本价测试使用模拟数据验证金额、同价、缺价和跨页排序。广场测试使用模拟菜单验证路径限制、链接目标、反复切页、重复加载和折叠回退，无需登录或访问网站。
 
 开发期间使用过隔离 Edge 和模拟页面检查商品快查的读取、定位和缓存清理流程；模拟测试不等同于所有账号、所有真实平台页面都已验收。真实使用效果仍取决于页面结构、网络和登录状态。
 
