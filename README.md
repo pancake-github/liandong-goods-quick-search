@@ -15,7 +15,7 @@
 
 | | 货源商快查 | 商品快查 | 货源广场 |
 | --- | --- | --- | --- |
-| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) | [**1.1.0**](square-extension/manifest.json) |
+| 当前版本 | [![货源商快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fsupplier-extension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](supplier-extension/manifest.json) | [![商品快查当前版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpancake-github%2Fliandong-goods-quick-search%2Fmain%2Fextension%2Fmanifest.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=2b6a50)](extension/manifest.json) | [**1.1.1**](square-extension/manifest.json) |
 | 适合场景 | 按昵称快速查找并定位已关联商家 | 按商家或商品名称搜索，查看商品表信息 | 找货源、对接商品、管理店铺商品和生成报表 |
 | 使用界面 | 直接在关联名单页展开浮动面板 | 在独立工作台中搜索和筛选 | 「货源」菜单入口、广场与商品列表的工具栏 |
 | 定位目标 | 官方货源商名单中的商家行 | 官方名单中的商家行，或该商家商品表中的商品行 | 链动小铺货源广场和店铺商品列表 |

@@ -90,7 +90,7 @@ function createSquareCatalog() {
     if (!id || !name || type !== query.type || !Object.hasOwn(types, type)) throw new Error("返回的商品编号、名称或类型异常，已停止读取。"); // 不猜测记录归属。
     const source = query.mode === "square"; // 广场显示个人成本，店铺显示售价。
     const price = cents(source ? item.cost_price : item.price); // 多档代理价不能代替本账号的成本。
-    const stock = integer(item.stock_count ?? item.extend?.stock_count); // 商品列表中库存可能在扩展字段中。
+    const stock = integer(source ? item.stock_count ?? item.extend?.stock_count : item.extend?.stock_count ?? item.stock_count); // 广场优先取货源库存，店铺优先取商品扩展字段，零库存不能被另一字段覆盖。
     const availability = type !== "card" ? "na" : stock === null ? "unknown" : stock > 0 ? "in" : "out"; // 无需库存、未知和零库存分别处理。
     const category = categoryId(item) ?? query.category ?? null; // 有明确查询分类时允许使用已选范围。
     const direct = clean(item.category_name) || clean(item.category_title) || clean(item.category?.name) || clean(item.category?.label) || (integer(item.category) === null ? clean(item.category) : ""); // 保留官网直显名称。

@@ -120,8 +120,8 @@ function createSquareResults(panel) {
   const category = groupPicker("筛选分类", "全部分类", () => choices); // 支持按层级、名称、编号筛选。
   const fetchGroups = button("读取分类", "", () => run(async (signal, progress) => {
     progress("正在读取当前类型的店铺分类"); // 不必先加载全部商品。
-    await loadGroups(signal); // 分类和商品共用同一站内会话。
-    notify("已读取 " + batch.groups.size + " 个分类，可输入名称或编号查找。"); // 只显示成功接收的数目。
+    const groups = await loadGroups(signal); // 查询栏可以先于商品列表单独加载当前类型的分类。
+    notify("已读取 " + groups.size + " 个" + model.types[groupType] + "分类" + (groups.size ? "，可输入名称或编号查找。" : "。")); // 直接统计本次返回的分类，不读取旧商品批次。
   }, false, render));
   const start = button(source ? "搜索货源" : "加载商品", "primary", () => load(false)); // 重新查询会替换本次集合。
   queryBar.append(field("商品类型", kind, "narrow"), field(source ? "广场搜索" : "店铺查询", keyword, "grow")); // 当前查询条件。
@@ -194,6 +194,7 @@ function createSquareResults(panel) {
       batch.groups = result; // 已读批次仅在相同类型时更新分类。
       for (const item of batch.rows) item.label = result.get(item.category) || item.label; // 完整路径优先。
     }
+    return result; // 与查询栏刚刚展示的选项使用同一份数据。
   }
 
   function unchanged() {
@@ -353,7 +354,9 @@ function createSquareResults(panel) {
     if (groupType !== kind.value) {
       groupType = batch.query?.type === kind.value ? kind.value : ""; // 切回已读类型时可继续使用其分类。
       choices = groupType ? batch.groups : new Map(); // 不改变已读批次中的分类。
-      category.search.value = ""; category.refresh(); // 恢复全部分类。
+      category.search.value = ""; category.choice.value = ""; // 不同商品类型可能有相同的分类编号，切换时清除旧选择。
+      category.refresh(); // 恢复全部分类。
+      if (!batch.locked.size) notify(""); // 清除原类型的读数，保留已提交商品的核对提醒。
     }
     nextRead.disabled = !unchanged(); // 需要重新查询不同类型。
   });

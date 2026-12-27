@@ -43,9 +43,54 @@ function setup(url = square) {
   return { model, context, site, win, tasks, gateway, call, init, times }; // 可逐项核验模拟请求。
 }
 
+test("首次独立读取分类和切换类型时，提示数量与可选分类一致，不污染之前的批次", async () => {
+  const { context, tasks, model, site } = setup(goods); // 隔离站点与真实商品。
+  const batch = { query: null, rows: [], selected: new Set(), locked: new Set(), groups: new Map() }; // 尚未点过加载商品。
+  const controls = new Map(); // 按界面字段名寻找需要核对的控件。
+  let status = ""; // 记录最后一条用户能看到的状态。
+  function element() {
+    const events = new Map(); // 只模拟测试会用到的原生事件。
+    return {
+      value: "", children: [], append(...nodes) { this.children.push(...nodes); }, setAttribute: noop, // 允许拼装真实表单。
+      replaceChildren(...nodes) { this.children = nodes; this.value = nodes[0]?.value || ""; }, // 重建选项后默认选第一项。
+      addEventListener(type, handler) { events.set(type, handler); }, // 保存真实的搜索与类型切换行为。
+      change() { events.get("change")(); } // 手动触发选择更新。
+    };
+  }
+  context.document = { createElement: element }; // 不需要浏览器或第三方 DOM 依赖。
+  context.Option = class { constructor(label, value) { this.label = label; this.value = value; } }; // 只保存选项文字和编号。
+  const view = context.createSquareView(); // 使用实际的分类输入框和下拉框刷新逻辑。
+  const picker = view.groupPicker; // 分类控件由组合工厂直接生成。
+  view.groupPicker = (...args) => { const result = picker(...args); controls.set(args[0], result.choice); return result; }; // 保留真实的选项行为。
+  view.field = (name, control) => { controls.set(name, control); return control; }; // 按标签捕获真实控件。
+  view.button = (name, style, handler) => { controls.set(name, handler); return element(); }; // 直接调用按钮对应的操作。
+  view.empty = element; // 省略空结果插图。
+  const notify = text => { status = text; }; // 对照分类总数和工作台提示。
+  const run = async (job, edit, after) => { assert.equal(edit, false); await job(signal(), notify); after(); }; // 使用真实读取任务和渲染回调。
+  context.createSquareResults({ view, source: false, tasks, model, batch, screen: noop, run, notify }); // 构建尚未查询的商品面板。
+  const read = controls.get("读取分类"), type = controls.get("商品类型"), categories = controls.get("筛选分类"); // 操作正式入口。
+  await read(); // 首次只查询分类，尚无商品结果。
+  assert.equal(categories.children.length, 5); // 四个实际分类和一个全部选项。
+  assert.match(status, /已读取 4 个/u); // 提示必须来自刚读到的可选项。
+  assert.equal(batch.groups.size, 0); // 不提前修改尚未建立的商品批次。
+  batch.query = tasks.query("card", "", ""); // 模拟已有一批卡密列表。
+  batch.groups = model.categories(site.groups); // 原批次有四类。
+  type.value = "article"; type.change(); // 切换到另一种商品。
+  assert.equal(status, ""); // 原类型的数量提示不能留在新控件旁边。
+  site.groups = [{ id: 7, name: "手写课" }]; // 不同类型允许相同编号与不同名称。
+  await read(); // 新类型只有一个分类。
+  assert.match(status, /已读取 1 个/u); // 不得错误报告旧批次的四个分类。
+  assert.equal(categories.children.length, 2); // 全部和一个具体项。
+  assert.equal(batch.groups.get(7), "文具"); // 仍然可回到原来的分类列表。
+  categories.value = "7"; type.value = "card"; type.change(); // 切回已读类型。
+  assert.equal(categories.value, ""); // 不将相同编号的手写课误选为文具。
+  assert.equal(categories.children.length, 5); // 复用原列表，不重复联网。
+  assert.deepEqual(site.calls.map(call => call.args.goods_type), ["card", "article"]); // 全程只发两次分类请求。
+});
+
 test("运行包只含本地内容脚本，同源请求集中在唯一的站点适配层", () => {
   assert.equal(files.at(-1), "entry.js"); // 所有界面依赖先于启动入口加载。
-  assert.equal(manifest.version, "1.1.0"); // 核实待加载的版本号。
+  assert.equal(manifest.version, "1.1.1"); // 核实待加载的版本号。
   assert.deepEqual(Object.keys(manifest).sort(), ["content_scripts", "description", "icons", "manifest_version", "name", "version"]); // 无后台、消息、网络和剪贴板权限。
   for (const file of files) {
     const source = load(file); // 所有清单脚本必须实际存在。
@@ -110,6 +155,17 @@ test("筛选、同价、缺价、零元、缺货和无需库存保持不同语�
   assert.throws(() => ids({ min: "3", max: "2" }), /最低价/u); // 不合法价格区间会提示。
   assert.throws(() => ids({ max: "not-a-number" }), /价格区间/u); // 不能悄悄忽略非法输入。
   assert.throws(() => tasks.query("card", " "), /输入/u); // 不批量抓取无关键词的货源。
+});
+
+test("广场和店铺各用对应的库存字段，零库存不会回退为有货", () => {
+  const { model, tasks } = setup(); // 广场查询使用顶层库存。
+  const store = setup(goods).tasks; // 店铺列表优先使用自己的扩展库存。
+  const sample = { id: 9, name: "横线本", stock_count: 18, extend: { stock_count: 0 } }; // 同一商品在两个范围的数量可能不同。
+  const fromSource = model.row(sample, tasks.query("card", "本", ""), 1, new Map()); // 规范化货源信息。
+  const inStore = model.row(sample, store.query("card", "", ""), 1, new Map()); // 规范化店铺信息。
+  assert.equal(fromSource.stock, "18"); // 保留货源库存。
+  assert.equal(inStore.availability, "out"); // 明确零库存通过缺货筛选。
+  assert.match(model.report([inStore], false), /库存：0\n/u); // 文字报表采用与展示相同的库存。
 });
 
 test("金额按分计算，半分进位，阻止空金额和负售价", () => {
